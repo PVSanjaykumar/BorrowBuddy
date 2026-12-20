@@ -1,0 +1,591 @@
+
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import {
+  Search,
+  MapPin,
+  Package,
+  SlidersHorizontal,
+  X,
+  ArrowUpDown,
+  Sparkles,
+  ArrowRight,
+  ChevronRight,
+  CheckCircle2,
+  ShieldCheck,
+  RotateCcw,
+  
+  Compass
+} from "lucide-react";
+
+import API from "../services/api";
+import Navbar from "../components/Navbar";
+import Footer from "../components/Footer";
+import Loader from "../components/Loader";
+
+const categories = [
+  "All Items",
+  "Electronics",
+  "Tools",
+  "Books",
+  "Sports",
+  "Furniture",
+  "Others"
+];
+
+const SERVER_URL = (
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+).replace(/\/api\/?$/, "");
+
+function Marketplace() {
+  const [searchParams] = useSearchParams();
+
+  const [items, setItems] = useState([]);
+  const [search, setSearch] = useState(
+    () => searchParams.get("search") || ""
+  );
+  const [category, setCategory] = useState("All Items");
+  const [city, setCity] = useState("");
+  const [locality, setLocality] = useState("");
+  const [pinCode, setPinCode] = useState("");
+  const [sort, setSort] = useState("");
+  const [condition, setCondition] = useState("");
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let ignore = false;
+
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const params = {
+          search: search.trim(),
+          category: category === "All Items" ? "" : category,
+          city: city.trim(),
+          locality: locality.trim(),
+          pinCode: pinCode.trim(),
+          sort,
+          condition,
+          available: availableOnly ? "true" : "",
+          page: 1,
+          limit: 50
+        };
+
+        const res = await API.get("/items", { params });
+
+        if (!ignore) {
+          setItems(res.data.items || []);
+        }
+      } catch (err) {
+        if (!ignore) {
+          setError(
+            err.response?.data?.message ||
+              "Unable to load marketplace."
+          );
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    }, 350);
+
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+    };
+  }, [
+    search,
+    category,
+    city,
+    locality,
+    pinCode,
+    sort,
+    condition,
+    availableOnly
+  ]);
+
+  const clearFilters = () => {
+    setSearch("");
+    setCategory("All Items");
+    setCity("");
+    setLocality("");
+    setPinCode("");
+    setSort("");
+    setCondition("");
+    setAvailableOnly(false);
+  };
+
+  const activeFilters = [
+    city,
+    locality,
+    pinCode,
+    condition,
+    sort,
+    availableOnly,
+    category !== "All Items"
+  ].filter(Boolean).length;
+
+  return (
+    <div className="min-h-screen bg-[#F8F7FF] text-[#17153B]">
+      <Navbar />
+
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-11">
+
+        {/* Premium marketplace hero */}
+        <section className="relative isolate mb-9 overflow-hidden rounded-3xl bg-linear-to-br from-[#211D5E] via-[#312E81] to-[#7C3AED] p-7 text-white shadow-xl shadow-indigo-200/40 sm:p-10">
+
+          <div className="pointer-events-none absolute -right-16 -top-24 h-80 w-80 rounded-full bg-violet-300/20 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-32 left-1/3 h-64 w-64 rounded-full bg-[#FF6B61]/15 blur-3xl" />
+
+          <div className="relative flex flex-wrap items-center justify-between gap-8">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-bold tracking-[0.15em] text-violet-100">
+                <Sparkles size={15} className="text-orange-300" />
+                BORROW · LEND · SHARE
+              </div>
+
+              <h1 className="mt-6 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+                Discover something
+                <br />
+                <span className="text-violet-300">
+                  useful today.
+                </span>
+              </h1>
+
+              <p className="mt-4 max-w-xl text-sm leading-7 text-indigo-100 sm:text-base">
+                Find useful items shared by people around your community.
+                Borrow what you need, save money and share more.
+              </p>
+
+              <div className="mt-7 flex flex-wrap gap-3">
+                <a
+                  href="#marketplace-items"
+                  className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold !text-[#312E81] shadow-lg transition hover:-translate-y-0.5 hover:bg-violet-50"
+                >
+                  Explore Items
+                  <ArrowRight size={17} />
+                </a>
+
+                <Link
+                  to="/add-item"
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
+                >
+                  <Package size={17} />
+                  Share an Item
+                </Link>
+              </div>
+            </div>
+
+            <div className="hidden lg:flex lg:items-center lg:justify-center">
+              <div className="relative flex h-48 w-48 items-center justify-center rounded-full border border-white/15 bg-white/10 backdrop-blur-sm">
+                <div className="absolute inset-4 rounded-full border border-white/15" />
+                <div className="flex h-28 w-28 items-center justify-center rounded-3xl bg-white/15 shadow-xl">
+                  <Compass size={65} strokeWidth={1.2} />
+                </div>
+                <div className="absolute -right-2 top-7 rounded-xl bg-[#FF6B61] p-3 shadow-lg">
+                  <Sparkles size={20} />
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Search and filter bar */}
+        <section className="mb-7 rounded-2xl border border-indigo-100 bg-white p-3 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="flex min-w-0 flex-1 items-center gap-3 rounded-xl bg-[#F8F7FF] px-4 transition focus-within:ring-2 focus-within:ring-violet-200">
+              <Search size={21} className="shrink-0 text-violet-600" />
+
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search cameras, books, tools..."
+                className="w-full bg-transparent py-3.5 text-sm text-[#17153B] outline-none placeholder:text-slate-400"
+              />
+
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  aria-label="Clear search"
+                  className="rounded-lg p-1 text-slate-400 hover:bg-violet-100 hover:text-violet-700"
+                >
+                  <X size={17} />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowFilters(!showFilters)}
+              className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-bold transition ${
+                showFilters
+                  ? "bg-violet-100 text-violet-800 ring-1 ring-violet-200"
+                  : "bg-[#312E81] text-white shadow-sm hover:bg-violet-700"
+              }`}
+            >
+              <SlidersHorizontal size={18} />
+              Filters
+
+              {activeFilters > 0 && (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FF6B61] px-1.5 text-[11px] text-white">
+                  {activeFilters}
+                </span>
+              )}
+            </button>
+          </div>
+        </section>
+
+        {/* Category selector */}
+        <section className="mb-8">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-bold tracking-[0.16em] text-violet-700">
+                BROWSE COLLECTIONS
+              </p>
+              <h2 className="mt-1 text-xl font-extrabold text-[#17153B]">
+                Explore by category
+              </h2>
+            </div>
+
+            <span className="hidden text-xs font-medium text-slate-400 sm:block">
+              Choose what you need
+            </span>
+          </div>
+
+          <div className="flex gap-3 overflow-x-auto pb-3">
+            {categories.map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setCategory(value)}
+                className={`shrink-0 rounded-xl border px-5 py-3 text-sm font-semibold transition duration-200 ${
+                  category === value
+                    ? "border-[#312E81] bg-[#312E81] text-white shadow-md shadow-indigo-200"
+                    : "border-indigo-100 bg-white text-slate-600 hover:-translate-y-0.5 hover:border-violet-300 hover:bg-violet-50 hover:text-violet-800"
+                }`}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Filters panel */}
+        {showFilters && (
+          <section className="mb-8 rounded-2xl border border-indigo-100 bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-6 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-bold tracking-[0.15em] text-violet-700">
+                  PERSONALISE RESULTS
+                </p>
+                <h2 className="mt-1 text-lg font-extrabold text-[#17153B]">
+                  Refine your search
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowFilters(false)}
+                aria-label="Close filters"
+                className="rounded-xl bg-slate-50 p-2 text-slate-500 transition hover:bg-violet-50 hover:text-violet-700"
+              >
+                <X size={19} />
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <label className="mb-2 block text-xs font-bold text-slate-600">
+                  CITY
+                </label>
+                <input
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g. Hyderabad"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 hover:border-indigo-200 focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-bold text-slate-600">
+                  LOCALITY
+                </label>
+                <input
+                  value={locality}
+                  onChange={(e) => setLocality(e.target.value)}
+                  placeholder="e.g. Madhapur"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 hover:border-indigo-200 focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-bold text-slate-600">
+                  PIN CODE
+                </label>
+                <input
+                  value={pinCode}
+                  onChange={(e) => setPinCode(e.target.value)}
+                  placeholder="6-digit PIN code"
+                  maxLength={6}
+                  inputMode="numeric"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 hover:border-indigo-200 focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-bold text-slate-600">
+                  ITEM CONDITION
+                </label>
+                <select
+                  value={condition}
+                  onChange={(e) => setCondition(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
+                >
+                  <option value="">All Conditions</option>
+                  <option value="New">New</option>
+                  <option value="Like New">Like New</option>
+                  <option value="Good">Good</option>
+                  <option value="Fair">Fair</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-bold text-slate-600">
+                  SORT BY PRICE
+                </label>
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
+                >
+                  <option value="">Default Sorting</option>
+                  <option value="price_asc">Price: Low to High</option>
+                  <option value="price_desc">Price: High to Low</option>
+                </select>
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-indigo-100 bg-[#F8F7FF] px-4 py-3 transition hover:border-violet-300">
+                <input
+                  type="checkbox"
+                  checked={availableOnly}
+                  onChange={(e) => setAvailableOnly(e.target.checked)}
+                  className="h-4 w-4 accent-violet-700"
+                />
+                <span className="text-sm font-semibold text-slate-700">
+                  Available items only
+                </span>
+              </label>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
+              <p className="text-xs text-slate-400">
+                {activeFilters} active filter{activeFilters !== 1 ? "s" : ""}
+              </p>
+
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-[#FF6B61] transition hover:bg-orange-50"
+              >
+                <RotateCcw size={16} />
+                Clear all filters
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Results heading */}
+        <section id="marketplace-items" className="scroll-mt-24">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold tracking-[0.16em] text-violet-700">
+                COMMUNITY FINDS
+              </p>
+
+              <h2 className="mt-2 text-2xl font-extrabold text-[#17153B]">
+                Discover useful items
+              </h2>
+
+              <p className="mt-2 text-sm text-slate-500">
+                Great finds, shared by people around you.
+              </p>
+            </div>
+
+            <div className="inline-flex items-center gap-2 rounded-xl border border-indigo-100 bg-white px-4 py-3 text-sm font-semibold text-slate-600 shadow-sm">
+              <ArrowUpDown size={17} className="text-violet-600" />
+              {loading ? "Searching..." : `${items.length} items found`}
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="rounded-2xl border border-indigo-100 bg-white py-12">
+              <Loader message="Discovering items..." />
+            </div>
+          ) : error ? (
+            <div className="rounded-2xl border border-red-100 bg-white p-8 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-500">
+                <X size={27} />
+              </div>
+
+              <h3 className="mt-4 text-lg font-bold text-[#17153B]">
+                Unable to load items
+              </h3>
+
+              <p className="mt-2 text-sm text-red-600">{error}</p>
+
+              <button
+                type="button"
+                onClick={() => setSearch((prev) => prev)}
+                className="mt-5 rounded-xl bg-[#312E81] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-violet-700"
+              >
+                Try again
+              </button>
+            </div>
+          ) : items.length === 0 ? (
+            <div className="rounded-3xl border border-indigo-100 bg-white px-6 py-16 text-center shadow-sm">
+              <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-violet-50 text-violet-600">
+                <Package size={40} strokeWidth={1.4} />
+              </div>
+
+              <h3 className="mt-6 text-xl font-extrabold text-[#17153B]">
+                No items found
+              </h3>
+
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
+                We couldn't find anything matching your search.
+                Try another keyword or adjust your filters.
+              </p>
+
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#312E81] px-6 py-3 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:bg-violet-700"
+              >
+                <RotateCcw size={16} />
+                Clear Filters
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {items.map((item) => {
+                const image = item.images?.[0]
+                  ? item.images[0].startsWith("http")
+                    ? item.images[0]
+                    : `${SERVER_URL}${item.images[0]}`
+                  : null;
+
+                return (
+                  <Link
+                    key={item._id}
+                    to={`/items/${item._id}`}
+                    className="group overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-violet-200 hover:shadow-xl hover:shadow-indigo-100/50"
+                  >
+                    {/* Product image */}
+                    <div className="relative h-56 overflow-hidden bg-linear-to-br from-indigo-50 to-violet-100">
+                      {image ? (
+                        <img
+                          src={image}
+                          alt={item.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-violet-400">
+                          <Package size={52} strokeWidth={1.2} />
+                          <span className="text-xs font-semibold">
+                            Image unavailable
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="absolute left-3 top-3 rounded-full border border-white/80 bg-white/95 px-3 py-1.5 text-xs font-bold text-[#312E81] shadow-sm">
+                        {item.category}
+                      </div>
+
+                      <div
+                        className={`absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm ${
+                          item.isAvailable
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {item.isAvailable && <CheckCircle2 size={13} />}
+                        {item.isAvailable ? "Available" : "Unavailable"}
+                      </div>
+
+                      {item.dailyPrice === 0 && (
+                        <div className="absolute bottom-3 left-3 rounded-full bg-[#FF6B61] px-3 py-1.5 text-xs font-bold text-white shadow-sm">
+                          Free to borrow
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Product information */}
+                    <div className="p-5">
+                      <h3 className="line-clamp-1 text-lg font-extrabold text-[#17153B] transition group-hover:text-violet-700">
+                        {item.title}
+                      </h3>
+
+                      <div className="mt-3 flex items-center gap-2 text-sm text-slate-500">
+                        <MapPin size={16} className="shrink-0 text-violet-600" />
+                        <span className="truncate">
+                          {[item.locality, item.city].filter(Boolean).join(", ") ||
+                            "Location not specified"}
+                        </span>
+                      </div>
+
+                      <div className="mt-5 flex items-end justify-between gap-2">
+                        <div>
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            Borrowing price
+                          </p>
+
+                          <p className="mt-1 text-lg font-extrabold text-[#312E81]">
+                            {item.dailyPrice > 0
+                              ? `₹${item.dailyPrice}`
+                              : "Free"}
+                            {item.dailyPrice > 0 && (
+                              <span className="ml-1 text-xs font-medium text-slate-400">
+                                / day
+                              </span>
+                            )}
+                          </p>
+                        </div>
+
+                        <span className="rounded-lg bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700">
+                          {item.condition || "Not specified"}
+                        </span>
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
+                        <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                          <ShieldCheck size={15} className="text-violet-600" />
+                          Deposit: ₹{item.refundableDeposit ?? 0}
+                        </div>
+
+                        <span className="inline-flex items-center gap-1 text-sm font-bold text-violet-700 transition group-hover:gap-2">
+                          View Details
+                          <ChevronRight size={16} />
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}
+
+export default Marketplace;
