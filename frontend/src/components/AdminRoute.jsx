@@ -14,7 +14,7 @@ function AdminRoute() {
   if (!user) {
     return (
       <Navigate
-        to="/login"
+        to="/admin/login"
         replace
         state={{ from: location }}
       />

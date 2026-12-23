@@ -7,8 +7,12 @@ const itemRoutes = require("./routes/itemRoutes");
 const borrowRequestRoutes = require("./routes/borrowRequestRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const reviewRoutes = require("./routes/reviewRoutes");
+
+
 
 const reportRoutes = require("./routes/reportRoutes");
+const chatRoutes = require("./routes/chatRoutes");
 
 const {
   notFound,
@@ -55,6 +59,10 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/admin", adminRoutes);
 
 app.use("/api/reports", reportRoutes);
+
+app.use("/api/reviews", reviewRoutes);
+
+app.use("/api/chats", chatRoutes);
 
 // 404 middleware
 app.use(notFound);

@@ -1,8 +1,19 @@
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+const CountBadge = ({ count }) => {
+  if (!count) return null;
+
+  return (
+    <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-red-500 px-1 text-[10px] font-extrabold text-white shadow-sm">
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+};
+import API from "../services/api";
 import {
   Search,
   Bell,
+  MessageCircle,
   PlusCircle,
   LogOut,
   ClipboardList,
@@ -19,6 +30,8 @@ import {
 
 import { useAuth } from "../hooks/useAuth";
 
+import { getSocket } from "../services/socket";
+
 function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -27,6 +40,75 @@ function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [search, setSearch] = useState("");
 
+  const [counts, setCounts] = useState({
+    borrowings: 0,
+    lending: 0,
+    notifications: 0,
+  });
+
+  const [unreadChats, setUnreadChats] = useState(0);
+
+  // Listen for instant unread-message updates
+  useEffect(() => {
+    const socket = getSocket();
+
+    if (!socket) return;
+
+    const handleChatUnreadUpdate = () => {
+      API.get("/chats/unread-count")
+        .then((res) => {
+          setUnreadChats(res.data.unreadCount || 0);
+        })
+        .catch((error) => {
+          console.error("Unable to update unread chat count:", error);
+        });
+    };
+
+    socket.on("chatUnreadUpdate", handleChatUnreadUpdate);
+
+    return () => {
+      socket.off("chatUnreadUpdate", handleChatUnreadUpdate);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    const fetchCounts = async () => {
+      if (!localStorage.getItem("token")) return;
+
+      try {
+        const res = await API.get("/notifications/counts");
+
+        const chatRes = await API.get("/chats/unread-count");
+
+        if (active) {
+          setCounts(res.data.counts);
+          setUnreadChats(chatRes.data.unreadCount || 0);
+        }
+      } catch (error) {
+        console.error("Unable to fetch navbar counts:", error);
+      }
+    };
+
+    fetchCounts();
+
+    // Refresh periodically
+    const interval = setInterval(fetchCounts, 15000);
+
+    // Refresh when returning to the browser tab
+    window.addEventListener("focus", fetchCounts);
+
+    // Refresh when another component changes notification status
+    window.addEventListener("borrowbuddy:counts-refresh", fetchCounts);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener("focus", fetchCounts);
+      window.removeEventListener("borrowbuddy:counts-refresh", fetchCounts);
+    };
+  }, [user?._id]);
   const closeMenu = () => setMenuOpen(false);
 
   const handleLogout = () => {
@@ -95,7 +177,7 @@ function Navbar() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search items to borrow..."
+            placeholder="Try camera near Madhapur..."
             className="w-full bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400"
             aria-label="Search marketplace items"
           />
@@ -142,18 +224,30 @@ function Navbar() {
                 to="/my-borrowings"
                 className={navLinkClass("/my-borrowings")}
                 title="My Borrowings"
-                aria-label="My Borrowings"
+                aria-label={`My Borrowings, ${counts.borrowings} updates`}
               >
                 <ClipboardList size={19} />
+                <CountBadge count={counts.borrowings} />
               </Link>
 
               <Link
                 to="/my-lending"
                 className={navLinkClass("/my-lending")}
                 title="My Lending"
-                aria-label="My Lending"
+                aria-label={`My Lending, ${counts.lending} updates`}
               >
                 <HandCoins size={19} />
+                <CountBadge count={counts.lending} />
+              </Link>
+
+              <Link
+                to="/chat"
+                className={navLinkClass("/chat")}
+                title="Messages"
+                aria-label={`Messages, ${unreadChats} unread`}
+              >
+                <MessageCircle size={19} />
+                <CountBadge count={unreadChats} />
               </Link>
 
               <Link
@@ -187,6 +281,7 @@ function Navbar() {
                 aria-label="Notifications"
               >
                 <Bell size={20} />
+                <CountBadge count={counts.notifications} />
               </Link>
 
               <Link
@@ -335,6 +430,19 @@ function Navbar() {
                   <span className="flex items-center gap-3">
                     <HandCoins size={19} />
                     My Lending
+                  </span>
+                  <ChevronRight size={17} />
+                </Link>
+
+                <Link
+                  to="/chat"
+                  onClick={closeMenu}
+                  className={mobileLinkClass("/chat")}
+                >
+                  <span className="flex items-center gap-3">
+                    <MessageCircle size={19} />
+                    Messages
+                    {unreadChats > 0 && <CountBadge count={unreadChats} />}
                   </span>
                   <ChevronRight size={17} />
                 </Link>

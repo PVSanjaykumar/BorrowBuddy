@@ -22,6 +22,7 @@ import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import BorrowRequestForm from "../components/BorrowRequestForm";
 import Loader from "../components/Loader";
+import LenderReputation from "../components/LenderReputation";
 
 const SERVER_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000/api"
@@ -265,6 +266,8 @@ function ItemDetails() {
                 )}
               </div>
             </div>
+            
+            <LenderReputation owner={item.owner} />
 
             <div className="my-7 border-t border-slate-100" />
 

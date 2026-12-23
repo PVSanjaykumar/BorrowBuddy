@@ -8,6 +8,7 @@ const {
   deleteItem,
   getMyListings,
   updateItemAvailability,
+  getRecommendedItems,
 } = require("../controllers/itemController");
 
 const upload = require("../middleware/uploadMiddleware");
@@ -24,6 +25,8 @@ router.post("/", protect, upload.array("images", 5), createItem);
 
 router.get("/my-listings", protect, getMyListings);
 
+router.get("/recommended", protect, getRecommendedItems);
+
 // View individual item
 router.get("/:id", getItemById);
 
@@ -34,5 +37,7 @@ router.put("/:id", protect, updateItem);
 router.delete("/:id", protect, deleteItem);
 
 router.patch("/:id/availability", protect, updateItemAvailability);
+
+
 
 module.exports = router;

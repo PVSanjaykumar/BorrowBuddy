@@ -1,6 +1,5 @@
-
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Package,
   MapPin,
@@ -12,18 +11,20 @@ import {
   ShieldCheck,
   XCircle,
   CheckCircle2,
-  RefreshCw
+  RefreshCw,
+  MessageCircle,
 } from "lucide-react";
 import API from "../services/api";
 import Navbar from "../components/Navbar";
 import Loader from "../components/Loader";
 import Footer from "../components/Footer";
-
+import ReviewForm from "../components/ReviewForm";
 const SERVER_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000/api"
 ).replace(/\/api\/?$/, "");
 
 function MyBorrowings() {
+  const navigate = useNavigate();
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -40,9 +41,7 @@ function MyBorrowings() {
       })
       .catch((err) => {
         if (!ignore) {
-          setError(
-            err.response?.data?.message || "Unable to load borrowings."
-          );
+          setError(err.response?.data?.message || "Unable to load borrowings.");
         }
       })
       .finally(() => {
@@ -73,13 +72,27 @@ function MyBorrowings() {
     }
   };
 
+  const startChat = async (requestId) => {
+    try {
+      const response = await API.post("/chats", {
+        borrowRequestId: requestId,
+      });
+
+      const chatId = response.data.chat._id;
+
+      navigate(`/chat?chatId=${chatId}`);
+    } catch (err) {
+      alert(err.response?.data?.message || "Unable to open conversation.");
+    }
+  };
+
   const statusStyles = {
     pending: "bg-amber-50 text-amber-700 border-amber-200",
     approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
     borrowed: "bg-blue-50 text-blue-700 border-blue-200",
     completed: "bg-violet-50 text-violet-700 border-violet-200",
     rejected: "bg-red-50 text-red-700 border-red-200",
-    cancelled: "bg-slate-100 text-slate-600 border-slate-200"
+    cancelled: "bg-slate-100 text-slate-600 border-slate-200",
   };
 
   const statusIcons = {
@@ -88,14 +101,14 @@ function MyBorrowings() {
     borrowed: Package,
     completed: CheckCircle2,
     rejected: XCircle,
-    cancelled: XCircle
+    cancelled: XCircle,
   };
 
   const formatDate = (date) =>
     new Date(date).toLocaleDateString("en-IN", {
       day: "2-digit",
       month: "short",
-      year: "numeric"
+      year: "numeric",
     });
 
   return (
@@ -103,7 +116,6 @@ function MyBorrowings() {
       <Navbar />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-9 sm:py-12">
-
         {/* Heading */}
         <div className="mb-9">
           <div className="flex items-center gap-2 text-violet-700 text-xs font-bold tracking-widest mb-2">
@@ -137,9 +149,7 @@ function MyBorrowings() {
             </div>
 
             <div>
-              <h2 className="font-bold text-lg">
-                Your borrowing journey
-              </h2>
+              <h2 className="font-bold text-lg">Your borrowing journey</h2>
               <p className="text-indigo-100 text-sm mt-1">
                 Follow each request from approval to successful return.
               </p>
@@ -149,7 +159,6 @@ function MyBorrowings() {
 
         {loading ? (
           <Loader message="Loading your borrowing history..." />
-
         ) : error ? (
           <div className="bg-white border border-red-100 rounded-2xl p-8 text-center">
             <p className="text-red-600">{error}</p>
@@ -162,7 +171,6 @@ function MyBorrowings() {
               Try Again
             </button>
           </div>
-
         ) : requests.length === 0 ? (
           /* Empty state */
           <div className="bg-white border border-indigo-100 rounded-3xl p-8 sm:p-14 text-center shadow-sm">
@@ -175,8 +183,8 @@ function MyBorrowings() {
             </h2>
 
             <p className="text-slate-500 mt-3 max-w-md mx-auto leading-6">
-              Discover useful things shared by people nearby and send your
-              first borrowing request.
+              Discover useful things shared by people nearby and send your first
+              borrowing request.
             </p>
 
             <Link
@@ -187,19 +195,16 @@ function MyBorrowings() {
               <ArrowRight size={17} />
             </Link>
           </div>
-
         ) : (
           /* Request cards */
           <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6">
-
             {requests.map((request) => {
               const item =
                 request.item && typeof request.item === "object"
                   ? request.item
                   : null;
 
-              const StatusIcon =
-                statusIcons[request.status] || Clock;
+              const StatusIcon = statusIcons[request.status] || Clock;
 
               const imageUrl = item?.images?.[0]
                 ? item.images[0].startsWith("http")
@@ -238,7 +243,6 @@ function MyBorrowings() {
                   </div>
 
                   <div className="p-5">
-
                     <h2 className="font-bold text-lg text-indigo-950">
                       {item?.title || "Item"}
                     </h2>
@@ -289,15 +293,25 @@ function MyBorrowings() {
                       </p>
 
                       <div className="border-t border-slate-100 pt-3 flex justify-between gap-2">
-                        <span className="text-slate-500">
-                          Deposit status
-                        </span>
+                        <span className="text-slate-500">Deposit status</span>
 
                         <strong className="text-violet-700 capitalize text-right">
-                          {(request.depositStatus || "not_required").replaceAll("_", " ")}
+                          {(request.depositStatus || "not_required").replaceAll(
+                            "_",
+                            " ",
+                          )}
                         </strong>
                       </div>
                     </div>
+
+                    {/* Chat with lender */}
+                    <button
+                      onClick={() => startChat(request._id)}
+                      className="w-full mt-5 flex items-center justify-center gap-2 bg-indigo-800 hover:bg-violet-700 text-white py-3 rounded-xl font-semibold text-sm transition"
+                    >
+                      <MessageCircle size={17} />
+                      Chat with Lender
+                    </button>
 
                     {/* Cancel action */}
                     {request.status === "pending" && (
@@ -318,6 +332,10 @@ function MyBorrowings() {
                         <CheckCircle2 size={16} className="inline mr-2" />
                         Borrowing completed
                       </div>
+                    )}
+
+                    {request.status === "completed" && (
+                      <ReviewForm requestId={request._id} />
                     )}
                   </div>
                 </article>

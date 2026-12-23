@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -14,14 +13,115 @@ import {
   CheckCircle2,
   ShieldCheck,
   RotateCcw,
-  
-  Compass
+  Star,
+  Compass,
 } from "lucide-react";
 
 import API from "../services/api";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import Loader from "../components/Loader";
+
+const parseSmartSearch = (query) => {
+  let text = query.trim().toLowerCase();
+
+  let detectedCategory = "";
+  let detectedLocality = "";
+  let detectedCity = "";
+
+  // Detect categories and common search intentions
+  const categoryRules = [
+    {
+      category: "Electronics",
+      keywords: [
+        "camera",
+        "laptop",
+        "headphones",
+        "mobile",
+        "phone",
+        "electronics",
+        "online classes",
+        "computer",
+        "webcam",
+        "tablet",
+      ],
+    },
+    {
+      category: "Books",
+      keywords: [
+        "books",
+        "book",
+        "competitive exams",
+        "upsc",
+        "study material",
+        "novels",
+      ],
+    },
+    {
+      category: "Sports",
+      keywords: ["cricket", "sports", "bat", "football", "badminton", "racket"],
+    },
+    {
+      category: "Tools",
+      keywords: ["tools", "drill", "hammer", "equipment"],
+    },
+    {
+      category: "Furniture",
+      keywords: ["furniture", "chair", "table", "sofa", "bed"],
+    },
+  ];
+
+  for (const rule of categoryRules) {
+    if (rule.keywords.some((keyword) => text.includes(keyword))) {
+      detectedCategory = rule.category;
+      break;
+    }
+  }
+
+  // Detect locality after "near" or "in"
+  const localityMatch = text.match(/\bnear\s+([a-z\s]+)$/i);
+
+  if (localityMatch) {
+    detectedLocality = localityMatch[1].trim();
+    text = text.replace(localityMatch[0], "").trim();
+  }
+
+  // Detect city
+  const cityMatch = text.match(/\bin\s+(hyderabad)\b/i);
+
+  if (cityMatch) {
+    detectedCity = cityMatch[1].trim();
+    text = text.replace(cityMatch[0], "").trim();
+  }
+
+  // Remove common natural-language filler words
+  text = text
+    .replace(
+      /\b(i need|i want|find|show me|something for|items for|looking for|please)\b/g,
+      "",
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Remove category-intent words from the remaining keyword
+  const intentPhrases = [
+    "online classes",
+    "competitive exams",
+    "study material",
+    "cricket equipment",
+  ];
+
+  intentPhrases.forEach((phrase) => {
+    text = text.replace(phrase, "").trim();
+  });
+
+  return {
+    keyword: text,
+    category: detectedCategory,
+    locality: detectedLocality,
+    city: detectedCity,
+  };
+};
 
 const categories = [
   "All Items",
@@ -30,7 +130,7 @@ const categories = [
   "Books",
   "Sports",
   "Furniture",
-  "Others"
+  "Others",
 ];
 
 const SERVER_URL = (
@@ -38,12 +138,28 @@ const SERVER_URL = (
 ).replace(/\/api\/?$/, "");
 
 function Marketplace() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [items, setItems] = useState([]);
-  const [search, setSearch] = useState(
-    () => searchParams.get("search") || ""
-  );
+  const search = searchParams.get("search") || "";
+
+  const handleMarketplaceSearch = (value) => {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+
+        if (value.trim()) {
+          next.set("search", value);
+        } else {
+          next.delete("search");
+        }
+
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
   const [category, setCategory] = useState("All Items");
   const [city, setCity] = useState("");
   const [locality, setLocality] = useState("");
@@ -63,17 +179,23 @@ function Marketplace() {
       setError("");
 
       try {
+        const smartQuery = parseSmartSearch(search);
+
         const params = {
-          search: search.trim(),
-          category: category === "All Items" ? "" : category,
-          city: city.trim(),
-          locality: locality.trim(),
+          search: smartQuery.keyword,
+
+          category: category !== "All Items" ? category : smartQuery.category,
+
+          city: city.trim() || smartQuery.city,
+
+          locality: locality.trim() || smartQuery.locality,
+
           pinCode: pinCode.trim(),
           sort,
           condition,
           available: availableOnly ? "true" : "",
           page: 1,
-          limit: 50
+          limit: 50,
         };
 
         const res = await API.get("/items", { params });
@@ -84,8 +206,7 @@ function Marketplace() {
       } catch (err) {
         if (!ignore) {
           setError(
-            err.response?.data?.message ||
-              "Unable to load marketplace."
+            err.response?.data?.message || "Unable to load marketplace.",
           );
         }
       } finally {
@@ -105,11 +226,11 @@ function Marketplace() {
     pinCode,
     sort,
     condition,
-    availableOnly
+    availableOnly,
   ]);
 
   const clearFilters = () => {
-    setSearch("");
+    handleMarketplaceSearch("");
     setCategory("All Items");
     setCity("");
     setLocality("");
@@ -126,7 +247,7 @@ function Marketplace() {
     condition,
     sort,
     availableOnly,
-    category !== "All Items"
+    category !== "All Items",
   ].filter(Boolean).length;
 
   return (
@@ -134,10 +255,8 @@ function Marketplace() {
       <Navbar />
 
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-11">
-
         {/* Premium marketplace hero */}
         <section className="relative isolate mb-9 overflow-hidden rounded-3xl bg-linear-to-br from-[#211D5E] via-[#312E81] to-[#7C3AED] p-7 text-white shadow-xl shadow-indigo-200/40 sm:p-10">
-
           <div className="pointer-events-none absolute -right-16 -top-24 h-80 w-80 rounded-full bg-violet-300/20 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-32 left-1/3 h-64 w-64 rounded-full bg-[#FF6B61]/15 blur-3xl" />
 
@@ -151,14 +270,12 @@ function Marketplace() {
               <h1 className="mt-6 text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
                 Discover something
                 <br />
-                <span className="text-violet-300">
-                  useful today.
-                </span>
+                <span className="text-violet-300">useful today.</span>
               </h1>
 
               <p className="mt-4 max-w-xl text-sm leading-7 text-indigo-100 sm:text-base">
-                Find useful items shared by people around your community.
-                Borrow what you need, save money and share more.
+                Find useful items shared by people around your community. Borrow
+                what you need, save money and share more.
               </p>
 
               <div className="mt-7 flex flex-wrap gap-3">
@@ -203,15 +320,15 @@ function Marketplace() {
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search cameras, books, tools..."
+                onChange={(e) => handleMarketplaceSearch(e.target.value)}
+                placeholder="Try 'camera near Madhapur' or 'books for UPSC'..."
                 className="w-full bg-transparent py-3.5 text-sm text-[#17153B] outline-none placeholder:text-slate-400"
               />
 
               {search && (
                 <button
                   type="button"
-                  onClick={() => setSearch("")}
+                  onClick={() => handleMarketplaceSearch("")}
                   aria-label="Clear search"
                   className="rounded-lg p-1 text-slate-400 hover:bg-violet-100 hover:text-violet-700"
                 >
@@ -231,7 +348,6 @@ function Marketplace() {
             >
               <SlidersHorizontal size={18} />
               Filters
-
               {activeFilters > 0 && (
                 <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FF6B61] px-1.5 text-[11px] text-white">
                   {activeFilters}
@@ -365,8 +481,8 @@ function Marketplace() {
                   className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
                 >
                   <option value="">Default Sorting</option>
-                  <option value="price_asc">Price: Low to High</option>
-                  <option value="price_desc">Price: High to Low</option>
+                  <option value="price_low">Price: Low to High</option>
+                  <option value="price_high">Price: High to Low</option>
                 </select>
               </div>
 
@@ -441,7 +557,7 @@ function Marketplace() {
 
               <button
                 type="button"
-                onClick={() => setSearch((prev) => prev)}
+                onClick={() => handleMarketplaceSearch(search)}
                 className="mt-5 rounded-xl bg-[#312E81] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-violet-700"
               >
                 Try again
@@ -458,8 +574,8 @@ function Marketplace() {
               </h3>
 
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-                We couldn't find anything matching your search.
-                Try another keyword or adjust your filters.
+                We couldn't find anything matching your search. Try another
+                keyword or adjust your filters.
               </p>
 
               <button
@@ -532,11 +648,37 @@ function Marketplace() {
                         {item.title}
                       </h3>
 
+                      {/* Lender reputation */}
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                        <span className="text-slate-500">
+                          By {item.owner?.name || "BorrowBuddy member"}
+                        </span>
+
+                        {Number(item.owner?.totalReviews || 0) > 0 ? (
+                          <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
+                            <Star
+                              size={13}
+                              className="fill-amber-400 text-amber-400"
+                            />
+                            {Number(item.owner.averageRating).toFixed(1)}
+                            <span className="font-normal text-slate-400">
+                              ({item.owner.totalReviews} reviews)
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">No reviews yet</span>
+                        )}
+                      </div>
+
                       <div className="mt-3 flex items-center gap-2 text-sm text-slate-500">
-                        <MapPin size={16} className="shrink-0 text-violet-600" />
+                        <MapPin
+                          size={16}
+                          className="shrink-0 text-violet-600"
+                        />
                         <span className="truncate">
-                          {[item.locality, item.city].filter(Boolean).join(", ") ||
-                            "Location not specified"}
+                          {[item.locality, item.city]
+                            .filter(Boolean)
+                            .join(", ") || "Location not specified"}
                         </span>
                       </div>
 

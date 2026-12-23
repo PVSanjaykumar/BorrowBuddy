@@ -43,6 +43,8 @@ const SERVER_URL = (
 
 function Home() {
   const [items, setItems] = useState([]);
+  const [recommendedItems, setRecommendedItems] = useState([]);
+  const [recommendationsLoading, setRecommendationsLoading] = useState(true);
   const [category, setCategory] = useState("All Items");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -77,6 +79,36 @@ function Home() {
     };
 
     fetchItems();
+
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  // Fetch personalized AI recommendations
+  useEffect(() => {
+    let ignore = false;
+
+    const fetchRecommendations = async () => {
+      try {
+        const res = await API.get("/items/recommended");
+
+        if (!ignore) {
+          setRecommendedItems(res.data.items || []);
+        }
+      } catch {
+        // Recommendations are optional.
+        if (!ignore) {
+          setRecommendedItems([]);
+        }
+      } finally {
+        if (!ignore) {
+          setRecommendationsLoading(false);
+        }
+      }
+    };
+
+    fetchRecommendations();
 
     return () => {
       ignore = true;
@@ -263,6 +295,116 @@ function Home() {
             </div>
           </div>
         </section>
+
+        {/* AI RECOMMENDATIONS */}
+        {!recommendationsLoading && recommendedItems.length > 0 && (
+          <section className="mx-auto max-w-7xl px-4 pt-14 sm:px-6">
+            <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 text-xs font-bold tracking-[0.18em] text-violet-700">
+                  <Sparkles size={16} />
+                  SMART RECOMMENDATIONS
+                </div>
+
+                <h2 className="mt-2 text-2xl font-extrabold text-[#17153B] sm:text-3xl">
+                  Recommended for You
+                </h2>
+
+                <p className="mt-2 text-sm text-slate-500">
+                  Discover items selected based on your location and interests.
+                </p>
+              </div>
+
+              <Link
+                to="/marketplace"
+                className="inline-flex items-center gap-2 text-sm font-semibold text-violet-700 hover:text-[#FF6B61]"
+              >
+                Explore all <ArrowRight size={17} />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {recommendedItems.slice(0, 4).map((item) => {
+                const image = item.images?.[0]
+                  ? item.images[0].startsWith("http")
+                    ? item.images[0]
+                    : `${SERVER_URL}${item.images[0]}`
+                  : null;
+
+                return (
+                  <Link
+                    to={`/items/${item._id}`}
+                    key={item._id}
+                    className="group overflow-hidden rounded-2xl border border-indigo-100 bg-white transition duration-300 hover:-translate-y-1 hover:border-violet-200 hover:shadow-xl hover:shadow-indigo-100/60"
+                  >
+                    <div className="relative h-48 overflow-hidden bg-linear-to-br from-indigo-50 to-violet-100">
+                      {image ? (
+                        <img
+                          src={image}
+                          alt={item.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-violet-300">
+                          <Package size={48} />
+                        </div>
+                      )}
+
+                      <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-[#312E81] shadow-sm">
+                        {item.category}
+                      </span>
+
+                      <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-violet-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm">
+                        <Sparkles size={12} />
+                        Recommended
+                      </span>
+                    </div>
+
+                    <div className="p-4">
+                      <h3 className="truncate text-base font-bold text-[#17153B] group-hover:text-violet-700">
+                        {item.title}
+                      </h3>
+
+                      <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+                        <MapPin size={14} className="text-violet-600" />
+                        {[item.locality, item.city]
+                          .filter(Boolean)
+                          .join(", ") || "Location not specified"}
+                      </p>
+
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {item.recommendationReasons
+                          ?.slice(0, 2)
+                          .map((reason) => (
+                            <span
+                              key={reason}
+                              className="rounded-full bg-violet-50 px-2 py-1 text-[10px] font-semibold text-violet-700"
+                            >
+                              {reason}
+                            </span>
+                          ))}
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                        <p className="text-base font-extrabold text-[#312E81]">
+                          {item.dailyPrice > 0
+                            ? `₹${item.dailyPrice}/day`
+                            : "Free"}
+                        </p>
+
+                        <ArrowRight
+                          size={17}
+                          className="text-violet-400 transition group-hover:translate-x-1"
+                        />
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* SEARCH SECTION */}
         <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6">

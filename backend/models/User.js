@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 
@@ -9,7 +8,7 @@ const userSchema = new mongoose.Schema(
       required: [true, "Name is required"],
       trim: true,
       minlength: 2,
-      maxlength: 50
+      maxlength: 50,
     },
 
     email: {
@@ -17,69 +16,84 @@ const userSchema = new mongoose.Schema(
       required: [true, "Email is required"],
       unique: true,
       lowercase: true,
-      trim: true
+      trim: true,
     },
 
     password: {
       type: String,
       required: [true, "Password is required"],
       minlength: 8,
-      select: false
+      select: false,
     },
 
     phone: {
       type: String,
       trim: true,
-      default: ""
+      default: "",
     },
 
     profileImage: {
       type: String,
-      default: ""
+      default: "",
     },
 
     city: {
       type: String,
       trim: true,
-      default: ""
+      default: "",
     },
 
     locality: {
       type: String,
       trim: true,
-      default: ""
+      default: "",
     },
 
     pinCode: {
       type: String,
       trim: true,
-      default: ""
+      default: "",
     },
 
     latitude: {
       type: Number,
-      default: null
+      default: null,
     },
 
     longitude: {
       type: Number,
-      default: null
+      default: null,
     },
 
     role: {
       type: String,
       enum: ["user", "admin"],
-      default: "user"
+      default: "user",
     },
 
     isActive: {
       type: Boolean,
-      default: true
-    }
+      default: true,
+    },
+
+    averageRating: {
+      type: Number,
+      default: 0,
+    },
+
+    totalReviews: {
+      type: Number,
+      default: 0,
+    },
+
+    lastSeen: {
+      type: Date,
+      default: null,
+    },
   },
   {
-    timestamps: true
-  }
+    timestamps: true,
+  },
 );
 
 // Hash password before saving

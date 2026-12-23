@@ -1,5 +1,5 @@
-
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Package,
   Check,
@@ -13,8 +13,9 @@ import {
   ShieldCheck,
   Clock,
   RefreshCw,
-  CheckCircle2
+  CheckCircle2,
 } from "lucide-react";
+import ReviewForm from "../components/ReviewForm";
 import API from "../services/api";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -25,6 +26,7 @@ const SERVER_URL = (
 ).replace(/\/api\/?$/, "");
 
 function MyLending() {
+  const navigate = useNavigate();
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -36,9 +38,7 @@ function MyLending() {
       const res = await API.get("/requests/my-lending");
       setRequests(res.data.requests || res.data.lending || []);
     } catch (err) {
-      setError(
-        err.response?.data?.message || "Unable to load requests."
-      );
+      setError(err.response?.data?.message || "Unable to load requests.");
     } finally {
       setLoading(false);
     }
@@ -57,9 +57,7 @@ function MyLending() {
         }
       } catch (err) {
         if (!ignore) {
-          setError(
-            err.response?.data?.message || "Unable to load requests."
-          );
+          setError(err.response?.data?.message || "Unable to load requests.");
         }
       } finally {
         if (!ignore) setLoading(false);
@@ -79,11 +77,23 @@ function MyLending() {
       await API.patch(`/requests/${id}/${action}`);
       await fetchRequests();
     } catch (err) {
-      alert(
-        err.response?.data?.message || `Unable to ${action} request.`
-      );
+      alert(err.response?.data?.message || `Unable to ${action} request.`);
     } finally {
       setActionLoading("");
+    }
+  };
+
+  const startChat = async (requestId) => {
+    try {
+      const response = await API.post("/chats", {
+        borrowRequestId: requestId,
+      });
+
+      const chatId = response.data.chat._id;
+
+      navigate(`/chat?chatId=${chatId}`);
+    } catch (err) {
+      alert(err.response?.data?.message || "Unable to open conversation.");
     }
   };
 
@@ -93,18 +103,18 @@ function MyLending() {
     borrowed: "bg-blue-50 text-blue-700 border-blue-200",
     completed: "bg-violet-50 text-violet-700 border-violet-200",
     rejected: "bg-red-50 text-red-700 border-red-200",
-    cancelled: "bg-slate-100 text-slate-600 border-slate-200"
+    cancelled: "bg-slate-100 text-slate-600 border-slate-200",
   };
 
   const formatDate = (date) =>
     new Date(date).toLocaleDateString("en-IN", {
       day: "2-digit",
       month: "short",
-      year: "numeric"
+      year: "numeric",
     });
 
   const pendingCount = requests.filter(
-    (request) => request.status === "pending"
+    (request) => request.status === "pending",
   ).length;
 
   return (
@@ -112,7 +122,6 @@ function MyLending() {
       <Navbar />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-9 sm:py-12">
-
         {/* Heading */}
         <div className="mb-9">
           <div className="flex items-center gap-2 text-violet-700 text-xs font-bold tracking-widest mb-2">
@@ -166,7 +175,6 @@ function MyLending() {
 
         {loading ? (
           <Loader message="Loading your lending requests..." />
-
         ) : error ? (
           <div className="bg-white border border-red-100 rounded-2xl p-8 text-center">
             <p className="text-red-600">{error}</p>
@@ -179,7 +187,6 @@ function MyLending() {
               Try Again
             </button>
           </div>
-
         ) : requests.length === 0 ? (
           /* Empty state */
           <div className="bg-white border border-indigo-100 rounded-3xl p-8 sm:p-14 text-center shadow-sm">
@@ -192,21 +199,17 @@ function MyLending() {
             </h2>
 
             <p className="text-slate-500 mt-3 max-w-md mx-auto leading-6">
-              When someone requests one of your listed items, their details
-              and borrowing dates will appear here.
+              When someone requests one of your listed items, their details and
+              borrowing dates will appear here.
             </p>
           </div>
-
         ) : (
           /* Lending request cards */
           <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6">
-
             {requests.map((request) => {
-              const approving =
-                actionLoading === `${request._id}-approve`;
+              const approving = actionLoading === `${request._id}-approve`;
 
-              const rejecting =
-                actionLoading === `${request._id}-reject`;
+              const rejecting = actionLoading === `${request._id}-reject`;
 
               const item =
                 request.item && typeof request.item === "object"
@@ -249,7 +252,6 @@ function MyLending() {
                   </div>
 
                   <div className="p-5">
-
                     <h2 className="font-bold text-lg text-indigo-950">
                       {item?.title || "Item"}
                     </h2>
@@ -276,9 +278,7 @@ function MyLending() {
                           <p className="font-semibold text-indigo-950 text-sm">
                             {request.borrower?.name || "Unknown"}
                           </p>
-                          <p className="text-xs text-slate-500">
-                            Borrower
-                          </p>
+                          <p className="text-xs text-slate-500">Borrower</p>
                         </div>
                       </div>
                     </div>
@@ -341,6 +341,15 @@ function MyLending() {
                       </div>
                     )}
 
+                    {/* Chat with borrower */}
+                    <button
+                      onClick={() => startChat(request._id)}
+                      className="w-full mt-5 flex items-center justify-center gap-2 bg-indigo-800 hover:bg-violet-700 text-white py-3 rounded-xl font-semibold text-sm transition"
+                    >
+                      <MessageSquare size={17} />
+                      Chat with Borrower
+                    </button>
+
                     {/* Actions */}
                     {request.status === "pending" && (
                       <div className="flex gap-3 mt-5">
@@ -371,6 +380,16 @@ function MyLending() {
                       </div>
                     )}
 
+                    {request.status === "completed" && (
+                      <>
+                        <div className="mt-5 bg-emerald-50 border border-emerald-100 rounded-xl p-3 text-center text-sm text-emerald-700 font-semibold">
+                          <CheckCircle2 size={16} className="inline mr-2" />
+                          Borrowing completed
+                        </div>
+
+                        <ReviewForm requestId={request._id} />
+                      </>
+                    )}
                   </div>
                 </article>
               );

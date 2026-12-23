@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   MapPinned,
   RefreshCw,
+  Star,
 } from "lucide-react";
 import Loader from "../components/Loader";
 import API from "../services/api";
@@ -30,6 +31,14 @@ function Profile() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [email, setEmail] = useState("");
+  const [ratingInfo, setRatingInfo] = useState({
+    averageRating: 0,
+    totalReviews: 0,
+  });
+
+  const [reviews, setReviews] = useState([]);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [reviewsError, setReviewsError] = useState("");
 
   useEffect(() => {
     let ignore = false;
@@ -40,6 +49,28 @@ function Profile() {
 
         if (!ignore) {
           const user = res.data.user;
+          try {
+            const reviewRes = await API.get(`/reviews/user/${user._id}`);
+
+            if (!ignore) {
+              setReviews(reviewRes.data.reviews || []);
+
+              setRatingInfo({
+                averageRating: Number(user.averageRating || 0),
+                totalReviews: Number(user.totalReviews || 0),
+              });
+
+              setReviewsError("");
+            }
+          } catch {
+            if (!ignore) {
+              setReviewsError("Unable to load reviews.");
+            }
+          } finally {
+            if (!ignore) {
+              setReviewsLoading(false);
+            }
+          }
 
           setEmail(user.email || "");
 
@@ -191,6 +222,107 @@ function Profile() {
               </div>
             </div>
           </div>
+
+          {/* User Reputation */}
+          <section className="px-5 sm:px-7 md:px-9 py-6 border-b border-indigo-100 bg-violet-50/40">
+            <div className="flex items-center gap-2 mb-5">
+              <Star size={21} className="text-amber-500 fill-amber-400" />
+              <h2 className="text-xl font-bold text-indigo-950">
+                My Reputation
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-6">
+              <div>
+                <p className="text-4xl font-extrabold text-indigo-950">
+                  {ratingInfo.averageRating.toFixed(1)}
+                  <span className="text-base text-slate-400"> / 5</span>
+                </p>
+
+                <div className="flex gap-1 mt-2">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Star
+                      key={star}
+                      size={19}
+                      className={
+                        star <= Math.round(ratingInfo.averageRating)
+                          ? "fill-amber-400 text-amber-400"
+                          : "text-slate-300"
+                      }
+                    />
+                  ))}
+                </div>
+
+                <p className="text-sm text-slate-500 mt-2">
+                  {ratingInfo.totalReviews} reviews received
+                </p>
+              </div>
+
+              <div className="border-l border-violet-200 pl-6">
+                <p className="text-sm font-semibold text-indigo-950">
+                  Community Trust
+                </p>
+                <p className="text-sm text-slate-500 mt-1">
+                  Your ratings help others borrow and lend confidently.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6">
+              <h3 className="font-bold text-indigo-950 mb-4">Recent Reviews</h3>
+
+              {reviewsLoading ? (
+                <p className="text-sm text-slate-500">Loading reviews...</p>
+              ) : reviewsError ? (
+                <p className="text-sm text-red-600">{reviewsError}</p>
+              ) : reviews.length === 0 ? (
+                <p className="text-sm text-slate-500">
+                  You haven't received any reviews yet.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {reviews.map((review) => (
+                    <div
+                      key={review._id}
+                      className="bg-white border border-indigo-100 rounded-xl p-4"
+                    >
+                      <div className="flex justify-between gap-3">
+                        <p className="font-semibold text-indigo-950">
+                          {review.reviewer?.name || "BorrowBuddy User"}
+                        </p>
+
+                        <span className="text-xs text-slate-400">
+                          {new Date(review.createdAt).toLocaleDateString(
+                            "en-IN",
+                          )}
+                        </span>
+                      </div>
+
+                      <div className="flex gap-1 mt-2">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            size={15}
+                            className={
+                              star <= review.rating
+                                ? "fill-amber-400 text-amber-400"
+                                : "text-slate-300"
+                            }
+                          />
+                        ))}
+                      </div>
+
+                      {review.comment && (
+                        <p className="text-sm text-slate-600 mt-3 leading-6">
+                          {review.comment}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
 
           <form onSubmit={handleSubmit} className="p-5 sm:p-7 md:p-9 space-y-8">
             {/* Alerts */}
