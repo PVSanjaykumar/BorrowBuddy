@@ -113,7 +113,7 @@ const userSchema = new mongoose.Schema(
 // Hash password before saving
 
 // Ensure latitude and longitude are provided together
-userSchema.pre("validate", function (next) {
+userSchema.pre("validate", function () {
   const hasLatitude = this.latitude !== null;
   const hasLongitude = this.longitude !== null;
 
@@ -127,8 +127,6 @@ userSchema.pre("validate", function (next) {
       "Both latitude and longitude must be provided together",
     );
   }
-
-  next();
 });
 
 userSchema.pre("save", async function () {

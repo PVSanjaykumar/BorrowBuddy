@@ -22,6 +22,9 @@ const disputeRoutes = require("./routes/disputeRoutes");
 const { notFound, errorHandler } = require("./middleware/errorMiddleware");
 
 const app = express();
+
+// Trust Render's reverse proxy for accurate client IP detection
+app.set("trust proxy", 1);
 app.use(
   helmet({
     crossOriginResourcePolicy: {
