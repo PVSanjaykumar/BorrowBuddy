@@ -50,6 +50,23 @@ function AdminDashboard() {
 
   const [requestFilter, setRequestFilter] = useState("all");
 
+  // Dispute management
+  const [disputes, setDisputes] = useState([]);
+  const [disputesLoading, setDisputesLoading] = useState(false);
+  const [disputesError, setDisputesError] = useState("");
+  const [showDisputes, setShowDisputes] = useState(false);
+
+  // Selected dispute details
+  const [selectedDispute, setSelectedDispute] = useState(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState("");
+
+  // Admin dispute resolution
+  const [decisionNotes, setDecisionNotes] = useState("");
+  const [resolvingDispute, setResolvingDispute] = useState(false);
+  const [resolutionError, setResolutionError] = useState("");
+  const [resolutionMessage, setResolutionMessage] = useState("");
+
   useEffect(() => {
     let ignore = false;
 
@@ -141,6 +158,85 @@ function AdminDashboard() {
       );
     } finally {
       setRequestsLoading(false);
+    }
+  };
+
+  // Load open disputes
+  const loadDisputes = async () => {
+    setDisputesLoading(true);
+    setDisputesError("");
+
+    try {
+      const res = await API.get("/disputes/admin/open");
+
+      setDisputes(res.data.disputes || []);
+      setShowDisputes(true);
+    } catch (error) {
+      setDisputesError(
+        error.response?.data?.message || "Unable to load disputes.",
+      );
+    } finally {
+      setDisputesLoading(false);
+    }
+  };
+
+  // Load details of a selected dispute
+  const loadDisputeDetails = async (id) => {
+    setDetailsLoading(true);
+    setDetailsError("");
+    setSelectedDispute(null);
+
+    try {
+      const res = await API.get(`/disputes/${id}`);
+      setSelectedDispute(res.data.dispute);
+    } catch (error) {
+      setDetailsError(
+        error.response?.data?.message || "Unable to load dispute details.",
+      );
+    } finally {
+      setDetailsLoading(false);
+    }
+  };
+
+  // Admin makes the final dispute decision
+  const resolveDispute = async (decision) => {
+    if (!selectedDispute) return;
+
+    const action =
+      decision === "refund"
+        ? "refund the deposit to the borrower"
+        : "forfeit the deposit to the lender";
+
+    const confirmed = window.confirm(
+      `Are you sure you want to ${action}? This action cannot be reversed.`,
+    );
+
+    if (!confirmed) return;
+
+    setResolvingDispute(true);
+    setResolutionError("");
+    setResolutionMessage("");
+
+    try {
+      const res = await API.post(
+        `/disputes/admin/${selectedDispute.requestId}/resolve`,
+        {
+          decision,
+          notes: decisionNotes,
+        },
+      );
+
+      setResolutionMessage(res.data.message);
+      setSelectedDispute(null);
+      setDecisionNotes("");
+
+      await loadDisputes();
+    } catch (error) {
+      setResolutionError(
+        error.response?.data?.message || "Unable to resolve dispute.",
+      );
+    } finally {
+      setResolvingDispute(false);
     }
   };
 
@@ -675,6 +771,222 @@ function AdminDashboard() {
           </section>
         )}
 
+        {/* Dispute Management Button */}
+        <div className="mt-8">
+          <button
+            onClick={loadDisputes}
+            disabled={disputesLoading}
+            className="px-5 py-3 rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 disabled:opacity-50"
+          >
+            {disputesLoading ? "Loading Disputes..." : "Manage Disputes"}
+          </button>
+
+          {disputesError && (
+            <p className="text-red-600 mt-2">{disputesError}</p>
+          )}
+        </div>
+
+        {/* Open Disputes List */}
+        {showDisputes && (
+          <section className="mt-6 bg-white border border-red-100 rounded-2xl p-6">
+            <div className="flex justify-between items-center mb-5">
+              <div>
+                <h2 className="text-xl font-bold text-indigo-950">
+                  Open Disputes
+                </h2>
+                <p className="text-sm text-gray-500">
+                  Review borrowing disputes reported by lenders.
+                </p>
+              </div>
+
+              <button
+                onClick={() => setShowDisputes(false)}
+                className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm"
+              >
+                Close
+              </button>
+            </div>
+
+            {disputesLoading ? (
+              <p className="text-gray-500">Loading disputes...</p>
+            ) : disputesError ? (
+              <p className="text-red-600">{disputesError}</p>
+            ) : disputes.length === 0 ? (
+              <p className="text-gray-500">No open disputes found.</p>
+            ) : (
+              <div className="space-y-4">
+                {disputes.map((dispute) => (
+                  <div
+                    key={dispute._id}
+                    className="border border-red-100 rounded-xl p-5"
+                  >
+                    <h3 className="font-bold text-indigo-950">
+                      {dispute.item?.title || "Deleted item"}
+                    </h3>
+
+                    <p className="text-sm text-gray-600 mt-2">
+                      <strong>Borrower:</strong>{" "}
+                      {dispute.borrower?.name || "Unknown"}
+                    </p>
+
+                    <p className="text-sm text-gray-600 mt-1">
+                      <strong>Lender:</strong>{" "}
+                      {dispute.owner?.name || "Unknown"}
+                    </p>
+
+                    <p className="text-sm text-gray-700 mt-3">
+                      <strong>Dispute reason:</strong>{" "}
+                      {dispute.disputeReason || "No reason provided"}
+                    </p>
+
+                    <p className="text-xs text-gray-400 mt-3 break-all">
+                      Request ID: {dispute._id}
+                    </p>
+
+                    <button
+                      onClick={() => loadDisputeDetails(dispute._id)}
+                      className="mt-4 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+                    >
+                      View Details
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Selected Dispute Details */}
+        {detailsLoading && (
+          <div className="mt-6 bg-white rounded-xl p-5">
+            Loading dispute details...
+          </div>
+        )}
+
+        {detailsError && (
+          <div className="mt-6 bg-red-50 text-red-600 rounded-xl p-4">
+            {detailsError}
+          </div>
+        )}
+
+        {selectedDispute && (
+          <section className="mt-6 bg-white border border-indigo-100 rounded-2xl p-6">
+            <div className="flex justify-between items-center mb-5">
+              <h2 className="text-xl font-bold text-indigo-950">
+                Dispute Details
+              </h2>
+
+              <button
+                onClick={() => setSelectedDispute(null)}
+                className="px-4 py-2 bg-gray-100 rounded-lg"
+              >
+                Close
+              </button>
+            </div>
+
+            <p>
+              <strong>Dispute reason:</strong>{" "}
+              {selectedDispute.reason || "Not provided"}
+            </p>
+
+            <p className="mt-2">
+              <strong>Dispute status:</strong> {selectedDispute.status}
+            </p>
+
+            <h3 className="font-bold mt-6 mb-3">Evidence and Responses</h3>
+
+            {selectedDispute.evidence?.length > 0 ? (
+              <div className="space-y-4">
+                {selectedDispute.evidence.map((evidence, index) => (
+                  <div key={index} className="border rounded-xl p-4">
+                    <p className="font-semibold">
+                      Submitted by: {evidence.submittedBy?.name || "Unknown"}
+                    </p>
+
+                    <p className="text-gray-700 mt-2">{evidence.message}</p>
+
+                    {evidence.attachments?.map((url, attachmentIndex) => (
+                      <p key={attachmentIndex} className="mt-2">
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-indigo-600 underline break-all"
+                        >
+                          View attachment {attachmentIndex + 1}
+                        </a>
+                      </p>
+                    ))}
+
+                    <p className="text-xs text-gray-400 mt-3">
+                      {evidence.submittedAt
+                        ? new Date(evidence.submittedAt).toLocaleString()
+                        : ""}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-gray-500">No evidence submitted.</p>
+            )}
+
+            {/* Admin Final Decision */}
+            <div className="mt-8 border-t pt-6">
+              <h3 className="text-lg font-bold text-indigo-950 mb-3">
+                Admin Final Decision
+              </h3>
+
+              <label className="block text-sm font-semibold text-gray-700 mb-2">
+                Decision Notes
+              </label>
+
+              <textarea
+                value={decisionNotes}
+                onChange={(e) => setDecisionNotes(e.target.value)}
+                placeholder="Explain the reason for your final decision..."
+                maxLength={1000}
+                rows={4}
+                className="w-full border border-gray-300 rounded-xl p-3 outline-none focus:ring-2 focus:ring-indigo-300"
+              />
+
+              <p className="text-xs text-gray-400 mt-1">
+                Maximum 1000 characters.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3 mt-5">
+              <button
+                onClick={() => resolveDispute("refund")}
+                disabled={resolvingDispute}
+                className="px-5 py-3 rounded-xl bg-green-600 text-white font-semibold hover:bg-green-700 disabled:opacity-50"
+              >
+                Refund Deposit to Borrower
+              </button>
+
+              <button
+                onClick={() => resolveDispute("forfeit")}
+                disabled={resolvingDispute}
+                className="px-5 py-3 rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 disabled:opacity-50"
+              >
+                Forfeit Deposit to Lender
+              </button>
+            </div>
+
+            {resolvingDispute && (
+              <p className="text-indigo-600 mt-3">
+                Processing admin decision...
+              </p>
+            )}
+
+            {resolutionError && (
+              <p className="text-red-600 mt-3">{resolutionError}</p>
+            )}
+
+            {resolutionMessage && (
+              <p className="text-green-600 mt-3">{resolutionMessage}</p>
+            )}
+          </section>
+        )}
+
         {error && (
           <div className="mt-6 bg-red-50 border border-red-200 text-red-600 p-4 rounded-xl">
             {error}
@@ -714,14 +1026,18 @@ function AdminDashboard() {
             },
             {
               title: "Rejected Requests",
-              value: dashboard.borrowingActivity.rejectedRequests,
-              color: "bg-red-50 border-red-200",
+              value: dashboard?.borrowingActivity?.rejectedRequests ?? 0,
+              icon: AlertCircle,
+              color: "bg-red-50 text-red-700",
+              border: "border-red-200",
               text: "text-red-700",
             },
             {
               title: "Cancelled Requests",
-              value: dashboard.borrowingActivity.cancelledRequests,
-              color: "bg-gray-100 border-gray-300",
+              value: dashboard?.borrowingActivity?.cancelledRequests ?? 0,
+              icon: Clock,
+              color: "bg-gray-100 text-gray-700",
+              border: "border-gray-300",
               text: "text-gray-700",
             },
           ].map((card) => {

@@ -51,18 +51,6 @@ function Chat() {
             response.data._id ||
             "",
         );
-
-        console.log("Logged-in user response:", response.data);
-
-        console.log(
-          "User object:",
-          JSON.stringify(response.data.user, null, 2),
-        );
-        console.log("User object keys:", Object.keys(response.data.user || {}));
-        console.log(
-          "Current user ID:",
-          response.data.user?._id || response.data._id,
-        );
       } catch (err) {
         console.error("Unable to load user:", err);
       }
@@ -133,6 +121,8 @@ function Chat() {
   // Use the globally managed Socket.IO connection
   useEffect(() => {
     const socket = connectSocket();
+
+    clearTimeout(typingTimeoutRef.current);
     socketRef.current = socket;
 
     const handleConnect = () => setSocketConnected(true);
@@ -301,12 +291,7 @@ function Chat() {
       socket.off("newMessage", handleNewMessage);
       socket.off("userTyping", handleUserTyping);
       socket.off("messageDelivered", handleMessageDelivered);
-      return () => {
-        socket.off("newMessage", handleNewMessage);
-        socket.off("userTyping", handleUserTyping);
-        socket.off("messageDelivered", handleMessageDelivered);
-        socket.off("messageSeen", handleMessageSeen);
-      };
+      socket.off("messageSeen", handleMessageSeen);
     };
   }, [activeChat?._id, currentUserId]);
 
@@ -355,6 +340,11 @@ function Chat() {
     e.preventDefault();
 
     const text = messageText.trim();
+
+    if (text.length > 2000) {
+      setError("Message cannot exceed 2000 characters.");
+      return;
+    }
 
     clearTimeout(typingTimeoutRef.current);
 

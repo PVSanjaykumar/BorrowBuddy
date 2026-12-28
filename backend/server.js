@@ -32,7 +32,13 @@ io.use(async (socket, next) => {
       return next(new Error("Authentication error: Token missing"));
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (!process.env.JWT_SECRET) {
+      return next(new Error("Authentication service is not configured"));
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
 
     const user = await User.findById(decoded.id);
 
@@ -53,6 +59,12 @@ const Message = require("./models/Message");
 
 // Track connected users and their active sockets
 const onlineUsers = new Map();
+
+// Track message rates per connected socket
+const messageRateLimits = new Map();
+
+const MESSAGE_LIMIT = 10;
+const MESSAGE_WINDOW = 10 * 1000; // 10 seconds
 
 // Store the last time each user disconnected
 const lastSeenUsers = new Map();
@@ -158,6 +170,22 @@ io.on("connection", (socket) => {
   // Send a message
   socket.on("sendMessage", async (data, callback) => {
     try {
+      const now = Date.now();
+      const timestamps = messageRateLimits.get(socket.id) || [];
+
+      const recentMessages = timestamps.filter(
+        (timestamp) => now - timestamp < MESSAGE_WINDOW,
+      );
+
+      if (recentMessages.length >= MESSAGE_LIMIT) {
+        return callback?.({
+          success: false,
+          message: "Too many messages. Please wait a few seconds.",
+        });
+      }
+
+      recentMessages.push(now);
+      messageRateLimits.set(socket.id, recentMessages);
       const { chatId, text } = data || {};
 
       if (
@@ -273,6 +301,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
+    messageRateLimits.delete(socket.id);
     console.log("User disconnected:", socket.userId);
 
     const userSockets = onlineUsers.get(socket.userId);

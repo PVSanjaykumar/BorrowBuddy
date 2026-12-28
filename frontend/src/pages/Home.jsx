@@ -90,6 +90,10 @@ function Home() {
     let ignore = false;
 
     const fetchRecommendations = async () => {
+      if (!localStorage.getItem("token")) {
+        return;
+      }
+
       try {
         const res = await API.get("/items/recommended");
 
@@ -97,7 +101,6 @@ function Home() {
           setRecommendedItems(res.data.items || []);
         }
       } catch {
-        // Recommendations are optional.
         if (!ignore) {
           setRecommendedItems([]);
         }

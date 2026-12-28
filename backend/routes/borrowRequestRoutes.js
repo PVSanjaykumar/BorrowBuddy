@@ -9,6 +9,8 @@ const {
   cancelBorrowRequest,
   markAsBorrowed,
   markAsReturned,
+  confirmReturn,
+  reportReturnIssue,
   getMyBorrowings,
   getMyLending,
   getDashboardStats
@@ -32,6 +34,8 @@ router.patch("/:id/cancel", protect, cancelBorrowRequest);
 
 router.patch("/:id/borrowed", protect, markAsBorrowed);
 router.patch("/:id/returned", protect, markAsReturned);
+router.patch("/:id/confirm-return", protect, confirmReturn);
+router.patch("/:id/report-return-issue", protect, reportReturnIssue);
 
 router.get("/my-borrowings", protect, getMyBorrowings);
 router.get("/my-lending", protect, getMyLending);

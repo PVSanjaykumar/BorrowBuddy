@@ -29,6 +29,7 @@ function MyBorrowings() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [cancellingId, setCancellingId] = useState(null);
+  const [payingId, setPayingId] = useState(null);
 
   useEffect(() => {
     let ignore = false;
@@ -72,6 +73,48 @@ function MyBorrowings() {
     }
   };
 
+  const payForRequest = async (requestId) => {
+    if (
+      !window.confirm("Do you want to pay using your BorrowBuddy demo wallet?")
+    ) {
+      return;
+    }
+
+    setPayingId(requestId);
+
+    try {
+      const res = await API.post(`/payments/${requestId}/pay`);
+
+      alert(res.data.message || "Payment successful!");
+
+      const updated = await API.get("/requests/my-borrowings");
+      setRequests(updated.data.requests || updated.data.borrowings || []);
+    } catch (err) {
+      alert(err.response?.data?.message || "Payment failed. Please try again.");
+    } finally {
+      setPayingId(null);
+    }
+  };
+
+  const requestReturn = async (requestId) => {
+    const confirmed = window.confirm(
+      "Have you physically returned the item to the lender? Submit return request?",
+    );
+
+    if (!confirmed) return;
+
+    try {
+      const res = await API.patch(`/requests/${requestId}/returned`);
+
+      alert(res.data.message || "Return request submitted successfully!");
+
+      const updated = await API.get("/requests/my-borrowings");
+      setRequests(updated.data.requests || updated.data.borrowings || []);
+    } catch (err) {
+      alert(err.response?.data?.message || "Unable to submit return request.");
+    }
+  };
+
   const startChat = async (requestId) => {
     try {
       const response = await API.post("/chats", {
@@ -93,6 +136,9 @@ function MyBorrowings() {
     completed: "bg-violet-50 text-violet-700 border-violet-200",
     rejected: "bg-red-50 text-red-700 border-red-200",
     cancelled: "bg-slate-100 text-slate-600 border-slate-200",
+    paid: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    return_requested: "bg-amber-50 text-amber-700 border-amber-200",
+    disputed: "bg-red-50 text-red-700 border-red-200",
   };
 
   const statusIcons = {
@@ -102,6 +148,9 @@ function MyBorrowings() {
     completed: CheckCircle2,
     rejected: XCircle,
     cancelled: XCircle,
+    paid: CheckCircle2,
+    return_requested: Clock,
+    disputed: ShieldCheck,
   };
 
   const formatDate = (date) =>
@@ -304,6 +353,84 @@ function MyBorrowings() {
                       </div>
                     </div>
 
+                    {[
+                      "approved",
+                      "paid",
+                      "borrowed",
+                      "return_requested",
+                      "disputed",
+                      "completed",
+                    ].includes(request.status) && (
+                      <div className="mt-4 bg-indigo-50 border border-indigo-100 rounded-xl p-4 space-y-3">
+                        <h3 className="font-bold text-indigo-950">
+                          Payment Breakdown
+                        </h3>
+
+                        <div className="flex justify-between text-sm">
+                          <span className="text-slate-600">Rental amount</span>
+                          <strong>
+                            ₹
+                            {request.rentalAmount > 0
+                              ? request.rentalAmount
+                              : Math.max(
+                                  0,
+                                  Math.round(
+                                    (Date.parse(request.endDate) -
+                                      Date.parse(request.startDate)) /
+                                      (1000 * 60 * 60 * 24),
+                                  ),
+                                ) * Number(request.dailyPrice || 0)}
+                          </strong>
+                        </div>
+
+                        <div className="flex justify-between text-sm">
+                          <span className="text-slate-600">
+                            Refundable deposit
+                          </span>
+                          <strong>₹{request.refundableDeposit ?? 0}</strong>
+                        </div>
+
+                        <div className="border-t border-indigo-200 pt-3 flex justify-between">
+                          <span className="font-bold text-indigo-950">
+                            Total payment
+                          </span>
+                          <strong className="text-indigo-800">
+                            ₹
+                            {request.totalAmount > 0
+                              ? request.totalAmount
+                              : Math.max(
+                                  0,
+                                  Math.round(
+                                    (Date.parse(request.endDate) -
+                                      Date.parse(request.startDate)) /
+                                      (1000 * 60 * 60 * 24),
+                                  ),
+                                ) *
+                                  Number(request.dailyPrice || 0) +
+                                Number(request.refundableDeposit || 0)}
+                          </strong>
+                        </div>
+
+                        <p className="text-xs text-slate-500">
+                          The refundable deposit is returned after the lender
+                          confirms the item's return.
+                        </p>
+                      </div>
+                    )}
+
+                    {request.status === "approved" && (
+                      <button
+                        onClick={() => payForRequest(request._id)}
+                        disabled={Boolean(payingId)}
+                        className="w-full mt-5 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-xl font-semibold text-sm transition disabled:opacity-50"
+                      >
+                        <IndianRupee size={17} />
+                        {payingId === request._id
+                          ? "Processing Payment..."
+                          : "Pay Now"}
+                      </button>
+                    )}
+
                     {/* Chat with lender */}
                     <button
                       onClick={() => startChat(request._id)}
@@ -325,6 +452,29 @@ function MyBorrowings() {
                           ? "Cancelling..."
                           : "Cancel Request"}
                       </button>
+                    )}
+
+                    {/* Request Return */}
+                    {request.status === "borrowed" && (
+                      <button
+                        onClick={() => requestReturn(request._id)}
+                        className="w-full mt-5 flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-white py-3 rounded-xl font-semibold text-sm transition"
+                      >
+                        <RefreshCw size={17} />
+                        Request Return
+                      </button>
+                    )}
+
+                    {request.status === "return_requested" && (
+                      <div className="mt-5 bg-amber-50 border border-amber-100 rounded-xl p-3 text-center text-sm text-amber-700 font-semibold">
+                        Return requested — waiting for lender confirmation.
+                      </div>
+                    )}
+
+                    {request.status === "disputed" && (
+                      <div className="mt-5 bg-red-50 border border-red-100 rounded-xl p-3 text-center text-sm text-red-700 font-semibold">
+                        Return under review — contact the lender.
+                      </div>
                     )}
 
                     {request.status === "completed" && (

@@ -8,6 +8,16 @@ const createBorrowRequest = async (req, res, next) => {
   try {
     const { itemId, startDate, endDate, message } = req.body;
 
+    if (
+      message !== undefined &&
+      (typeof message !== "string" || message.trim().length > 500)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Message must be text and cannot exceed 500 characters",
+      });
+    }
+
     // Check required fields
     if (!itemId || !startDate || !endDate) {
       return res.status(400).json({
@@ -62,6 +72,20 @@ const createBorrowRequest = async (req, res, next) => {
       });
     }
 
+    if (
+      !Number.isSafeInteger(item.dailyPrice) ||
+      item.dailyPrice < 0 ||
+      item.dailyPrice > 100000 ||
+      !Number.isSafeInteger(item.refundableDeposit) ||
+      item.refundableDeposit < 0 ||
+      item.refundableDeposit > 500000
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Item has invalid pricing information",
+      });
+    }
+
     if (!item.isAvailable) {
       return res.status(400).json({
         success: false,
@@ -80,7 +104,9 @@ const createBorrowRequest = async (req, res, next) => {
     // Check for overlapping approved bookings
     const overlappingRequest = await BorrowRequest.findOne({
       item: item._id,
-      status: "approved",
+      status: {
+        $in: ["approved", "paid", "borrowed", "return_requested", "disputed"],
+      },
       startDate: { $lt: end },
       endDate: { $gt: start },
     });
@@ -99,7 +125,7 @@ const createBorrowRequest = async (req, res, next) => {
       owner: item.owner,
       startDate: start,
       endDate: end,
-      message: message || "",
+      message: message?.trim() || "",
       dailyPrice: item.dailyPrice,
       refundableDeposit: item.refundableDeposit,
       depositStatus: item.refundableDeposit > 0 ? "pending" : "not_required",
@@ -217,7 +243,9 @@ const approveBorrowRequest = async (req, res) => {
       const overlappingRequest = await BorrowRequest.findOne({
         _id: { $ne: request._id },
         item: request.item,
-        status: "approved",
+        status: {
+          $in: ["approved", "paid", "borrowed", "return_requested", "disputed"],
+        },
         startDate: { $lt: request.endDate },
         endDate: { $gt: request.startDate },
       }).session(session);
@@ -233,15 +261,15 @@ const approveBorrowRequest = async (req, res) => {
       request.status = "approved";
       await request.save({ session });
 
-      await createNotification({
-        recipient: request.borrower,
-        sender: req.user._id,
-        request: request._id,
-        type: "request_approved",
-        message: "Your borrowing request has been approved!",
-      });
-
       approvedRequest = request;
+    });
+
+    await createNotification({
+      recipient: approvedRequest.borrower,
+      sender: req.user._id,
+      request: approvedRequest._id,
+      type: "request_approved",
+      message: "Your borrowing request has been approved!",
     });
 
     res.status(200).json({
@@ -271,7 +299,6 @@ const rejectBorrowRequest = async (req, res) => {
       });
     }
 
-    // Only the item owner can reject
     if (request.owner.toString() !== req.user._id.toString()) {
       return res.status(403).json({
         success: false,
@@ -279,33 +306,49 @@ const rejectBorrowRequest = async (req, res) => {
       });
     }
 
-    if (request.status !== "pending") {
-      return res.status(400).json({
+    const rejectedRequest = await BorrowRequest.findOneAndUpdate(
+      {
+        _id: request._id,
+        owner: req.user._id,
+        status: "pending",
+      },
+      {
+        $set: {
+          status: "rejected",
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      },
+    );
+
+    if (!rejectedRequest) {
+      return res.status(409).json({
         success: false,
-        message: "Only pending requests can be rejected",
+        message: "This request has already been updated",
       });
     }
 
-    request.status = "rejected";
-    await request.save();
-
     await createNotification({
-      recipient: request.borrower,
+      recipient: rejectedRequest.borrower,
       sender: req.user._id,
-      request: request._id,
+      request: rejectedRequest._id,
       type: "request_rejected",
       message: "Your borrowing request has been rejected.",
     });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Borrowing request rejected successfully",
-      request,
+      request: rejectedRequest,
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Reject request error:", error);
+
+    return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to reject borrowing request due to a server error",
     });
   }
 };
@@ -321,7 +364,6 @@ const cancelBorrowRequest = async (req, res) => {
       });
     }
 
-    // Only the borrower who created the request can cancel it
     if (request.borrower.toString() !== req.user._id.toString()) {
       return res.status(403).json({
         success: false,
@@ -329,34 +371,49 @@ const cancelBorrowRequest = async (req, res) => {
       });
     }
 
-    // Only pending requests can be cancelled
-    if (request.status !== "pending") {
-      return res.status(400).json({
+    const cancelledRequest = await BorrowRequest.findOneAndUpdate(
+      {
+        _id: request._id,
+        borrower: req.user._id,
+        status: "pending",
+      },
+      {
+        $set: {
+          status: "cancelled",
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      },
+    );
+
+    if (!cancelledRequest) {
+      return res.status(409).json({
         success: false,
-        message: "Only pending requests can be cancelled",
+        message: "This request has already been updated",
       });
     }
 
-    request.status = "cancelled";
-    await request.save();
-
     await createNotification({
-      recipient: request.owner,
+      recipient: cancelledRequest.owner,
       sender: req.user._id,
-      request: request._id,
+      request: cancelledRequest._id,
       type: "request_cancelled",
       message: "A borrower has cancelled their request.",
     });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Borrowing request cancelled successfully",
-      request,
+      request: cancelledRequest,
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Cancel request error:", error);
+
+    return res.status(500).json({
       success: false,
-      message: error.message,
+      message: "Unable to cancel borrowing request due to a server error",
     });
   }
 };
@@ -372,41 +429,315 @@ const markAsReturned = async (req, res) => {
       });
     }
 
-    // Only the borrower can confirm return
     if (request.borrower.toString() !== req.user._id.toString()) {
       return res.status(403).json({
         success: false,
-        message: "Only the borrower can confirm the return",
+        message: "Only the borrower can request the return",
       });
     }
 
-    if (request.status !== "borrowed") {
-      return res.status(400).json({
+    const updatedRequest = await BorrowRequest.findOneAndUpdate(
+      {
+        _id: request._id,
+        borrower: req.user._id,
+        status: "borrowed",
+      },
+      {
+        $set: {
+          status: "return_requested",
+          returnRequestedAt: new Date(),
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      },
+    );
+
+    if (!updatedRequest) {
+      return res.status(409).json({
         success: false,
-        message: "Only borrowed items can be marked as returned",
+        message: "This borrowing request has already been updated",
       });
     }
-
-    request.status = "completed";
-    request.returnedAt = new Date();
-
-    await request.save();
 
     await createNotification({
-      recipient: request.owner,
+      recipient: updatedRequest.owner,
+      sender: req.user._id,
+      request: updatedRequest._id,
+      type: "item_returned",
+      message:
+        "The borrower has requested an item return. Please inspect and confirm.",
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Return request sent to the lender for confirmation",
+      request: updatedRequest,
+    });
+  } catch (error) {
+    console.error("Return request error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to submit return request due to a server error",
+    });
+  }
+};
+
+const confirmReturn = async (req, res) => {
+  const session = await mongoose.startSession();
+
+  try {
+    let completedRequest;
+
+    await session.withTransaction(async () => {
+      const request = await BorrowRequest.findById(req.params.id).session(
+        session,
+      );
+
+      if (!request) {
+        const error = new Error("Borrowing request not found");
+        error.statusCode = 404;
+        throw error;
+      }
+
+      // Only the lender can confirm the return
+      if (request.owner.toString() !== req.user._id.toString()) {
+        const error = new Error("Only the lender can confirm the return");
+        error.statusCode = 403;
+        throw error;
+      }
+
+      if (request.status !== "return_requested") {
+        const error = new Error(
+          "No pending return request is available for confirmation",
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const payment = await require("../models/Payment")
+        .findOne({
+          borrowRequest: request._id,
+        })
+        .session(session);
+
+      if (!payment || payment.status !== "paid") {
+        const error = new Error("Valid payment record not found");
+        error.statusCode = 400;
+        throw error;
+      }
+
+      if (
+        request.depositStatus !==
+          (payment.refundableDeposit > 0 ? "held" : "not_required") ||
+        !Number.isSafeInteger(payment.refundableDeposit) ||
+        payment.refundableDeposit < 0 ||
+        payment.refundableDeposit > 500000 ||
+        !Number.isSafeInteger(request.refundableDeposit) ||
+        payment.refundableDeposit !== request.refundableDeposit
+      ) {
+        const error = new Error(
+          "Deposit status or amount does not match the payment record",
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
+      // Refund the deposit only if one was collected
+      if (payment.refundableDeposit > 0) {
+        const borrowerWallet =
+          await require("../models/Wallet").findOneAndUpdate(
+            {
+              user: request.borrower,
+              balance: {
+                $lte: 10000000 - payment.refundableDeposit,
+              },
+            },
+            {
+              $inc: {
+                balance: payment.refundableDeposit,
+              },
+            },
+            {
+              new: true,
+              session,
+            },
+          );
+
+        if (!borrowerWallet) {
+          const error = new Error(
+            "Borrower wallet not found or maximum wallet balance exceeded",
+          );
+          error.statusCode = 400;
+          throw error;
+        }
+
+        await require("../models/WalletTransaction").create(
+          [
+            {
+              wallet: borrowerWallet._id,
+              type: "credit",
+              category: "deposit_refund",
+              amount: payment.refundableDeposit,
+              balanceAfter: borrowerWallet.balance,
+              borrowRequest: request._id,
+              description: "Refundable deposit returned",
+              idempotencyKey: `deposit-refund-${request._id}`,
+            },
+          ],
+          { session },
+        );
+      }
+
+      request.status = "completed";
+      request.returnedAt = new Date();
+      request.depositStatus =
+        payment.refundableDeposit > 0 ? "refunded" : "not_required";
+      request.paymentStatus = "paid";
+
+      request.depositRefundedAt =
+        payment.refundableDeposit > 0 ? new Date() : null;
+
+      await request.save({ session });
+
+      payment.status = "completed";
+      payment.depositRefundedAt =
+        payment.refundableDeposit > 0 ? new Date() : null;
+
+      await payment.save({ session });
+
+      completedRequest = request;
+    });
+
+    await createNotification({
+      recipient: completedRequest.borrower,
+      sender: req.user._id,
+      request: completedRequest._id,
+      type: "item_returned",
+      message:
+        "The lender confirmed the return. Your refundable deposit has been returned.",
+    });
+
+    return res.status(200).json({
+      success: true,
+      message:
+        completedRequest.depositStatus === "refunded"
+          ? "Return confirmed and refundable deposit refunded"
+          : "Return confirmed successfully. No deposit refund was required",
+      request: completedRequest,
+    });
+  } catch (error) {
+    const statusCode = error.statusCode || 500;
+
+    if (statusCode >= 500) {
+      console.error("Confirm return error:", error);
+    }
+
+    return res.status(statusCode).json({
+      success: false,
+      message:
+        statusCode >= 500
+          ? "Unable to confirm return due to a server error"
+          : error.message,
+    });
+  } finally {
+    await session.endSession();
+  }
+};
+
+const reportReturnIssue = async (req, res) => {
+  try {
+    const { reason } = req.body;
+
+    if (typeof reason !== "string" || !reason.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide a reason for the dispute",
+      });
+    }
+
+    if (reason.trim().length > 1000) {
+      return res.status(400).json({
+        success: false,
+        message: "Reason cannot exceed 1000 characters",
+      });
+    }
+
+    const request = await BorrowRequest.findById(req.params.id);
+
+    if (!request) {
+      return res.status(404).json({
+        success: false,
+        message: "Borrowing request not found",
+      });
+    }
+
+    if (request.owner.toString() !== req.user._id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: "Only the lender can report a return issue",
+      });
+    }
+
+    if (request.status !== "return_requested") {
+      return res.status(400).json({
+        success: false,
+        message: "No pending return request to dispute",
+      });
+    }
+
+    const disputedRequest = await BorrowRequest.findOneAndUpdate(
+      {
+        _id: request._id,
+        owner: req.user._id,
+        status: "return_requested",
+        disputeStatus: "none",
+      },
+      {
+        $set: {
+          status: "disputed",
+          disputeStatus: "open",
+          disputeReason: reason.trim(),
+        },
+        $push: {
+          disputeEvidence: {
+            submittedBy: req.user._id,
+            message: reason.trim(),
+            attachments: [],
+            submittedAt: new Date(),
+          },
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      },
+    );
+
+    if (!disputedRequest) {
+      return res.status(409).json({
+        success: false,
+        message: "This return request has already been updated",
+      });
+    }
+
+    await createNotification({
+      recipient: request.borrower,
       sender: req.user._id,
       request: request._id,
       type: "item_returned",
-      message: "The borrower has confirmed that the item was returned.",
+      message: `The lender reported an issue with the returned item: ${reason.trim()}`,
     });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      message: "Item return confirmed. Transaction completed.",
+      message: "Return issue reported. Deposit refund is on hold.",
       request,
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message,
     });
@@ -432,10 +763,10 @@ const markAsBorrowed = async (req, res) => {
       });
     }
 
-    if (request.status !== "approved") {
+    if (request.status !== "paid" || request.paymentStatus !== "paid") {
       return res.status(400).json({
         success: false,
-        message: "Only approved requests can be marked as borrowed",
+        message: "Borrower must complete payment before item handover",
       });
     }
 
@@ -447,10 +778,32 @@ const markAsBorrowed = async (req, res) => {
       });
     }
 
-    request.status = "borrowed";
-    request.handedOverAt = new Date();
+    const updatedRequest = await BorrowRequest.findOneAndUpdate(
+      {
+        _id: request._id,
+        owner: req.user._id,
+        status: "paid",
+        paymentStatus: "paid",
+        startDate: { $lte: new Date() },
+      },
+      {
+        $set: {
+          status: "borrowed",
+          handedOverAt: new Date(),
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      },
+    );
 
-    await request.save();
+    if (!updatedRequest) {
+      return res.status(409).json({
+        success: false,
+        message: "The borrowing request has already been updated",
+      });
+    }
 
     await createNotification({
       recipient: request.borrower,
@@ -551,7 +904,9 @@ const getDashboardStats = async (req, res) => {
       // Requests approved or currently borrowed
       BorrowRequest.countDocuments({
         borrower: userId,
-        status: { $in: ["approved", "borrowed"] },
+        status: {
+          $in: ["approved", "paid", "borrowed", "return_requested", "disputed"],
+        },
       }),
 
       // Completed borrowing transactions
@@ -599,6 +954,8 @@ module.exports = {
   cancelBorrowRequest,
   markAsBorrowed,
   markAsReturned,
+  confirmReturn,
+  reportReturnIssue,
   getMyBorrowings,
   getMyLending,
   getDashboardStats,

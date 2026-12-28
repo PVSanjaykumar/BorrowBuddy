@@ -83,6 +83,32 @@ function MyLending() {
     }
   };
 
+  const reportReturnIssue = async (requestId) => {
+    const reason = window.prompt(
+      "Please describe the damage or issue with the returned item:",
+    );
+
+    if (!reason || !reason.trim()) return;
+
+    try {
+      setActionLoading(`${requestId}-report-return-issue`);
+
+      await API.patch(`/requests/${requestId}/report-return-issue`, {
+        reason: reason.trim(),
+      });
+
+      await fetchRequests();
+
+      alert("Return issue reported successfully.");
+    } catch (err) {
+      alert(
+        err.response?.data?.message || "Unable to report the return issue.",
+      );
+    } finally {
+      setActionLoading("");
+    }
+  };
+
   const startChat = async (requestId) => {
     try {
       const response = await API.post("/chats", {
@@ -100,7 +126,10 @@ function MyLending() {
   const statusStyles = {
     pending: "bg-amber-50 text-amber-700 border-amber-200",
     approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    paid: "bg-cyan-50 text-cyan-700 border-cyan-200",
     borrowed: "bg-blue-50 text-blue-700 border-blue-200",
+    return_requested: "bg-amber-50 text-amber-700 border-amber-200",
+    disputed: "bg-red-50 text-red-700 border-red-200",
     completed: "bg-violet-50 text-violet-700 border-violet-200",
     rejected: "bg-red-50 text-red-700 border-red-200",
     cancelled: "bg-slate-100 text-slate-600 border-slate-200",
@@ -377,6 +406,58 @@ function MyLending() {
                       <div className="mt-5 bg-emerald-50 border border-emerald-100 rounded-xl p-3 text-center text-sm text-emerald-700 font-semibold">
                         <CheckCircle2 size={16} className="inline mr-2" />
                         Request approved
+                      </div>
+                    )}
+
+                    {/* Confirm Handover */}
+                    {request.status === "paid" && (
+                      <button
+                        onClick={() => handleAction(request._id, "borrowed")}
+                        disabled={Boolean(actionLoading)}
+                        className="w-full mt-5 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white py-3 rounded-xl font-semibold text-sm transition"
+                      >
+                        <Package size={17} />
+                        {actionLoading === `${request._id}-borrowed`
+                          ? "Confirming Handover..."
+                          : "Confirm Item Handover"}
+                      </button>
+                    )}
+
+                    {/* Return Confirmation Actions */}
+                    {request.status === "return_requested" && (
+                      <div className="mt-5 space-y-3">
+                        <div className="bg-amber-50 border border-amber-100 rounded-xl p-3 text-center text-sm text-amber-700 font-semibold">
+                          Borrower has requested to return this item. Please
+                          inspect it.
+                        </div>
+
+                        <button
+                          onClick={() =>
+                            handleAction(request._id, "confirm-return")
+                          }
+                          disabled={Boolean(actionLoading)}
+                          className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white py-3 rounded-xl font-semibold text-sm transition"
+                        >
+                          <CheckCircle2 size={17} />
+                          {actionLoading === `${request._id}-confirm-return`
+                            ? "Confirming Return..."
+                            : "Confirm Return & Refund Deposit"}
+                        </button>
+
+                        <button
+                          onClick={() => reportReturnIssue(request._id)}
+                          disabled={Boolean(actionLoading)}
+                          className="w-full flex items-center justify-center gap-2 bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 border border-red-200 py-3 rounded-xl font-semibold text-sm transition"
+                        >
+                          <ShieldCheck size={17} />
+                          Report Damage / Return Issue
+                        </button>
+                      </div>
+                    )}
+
+                    {request.status === "disputed" && (
+                      <div className="mt-5 bg-red-50 border border-red-100 rounded-xl p-3 text-center text-sm text-red-700 font-semibold">
+                        Return issue reported. Deposit refund is on hold.
                       </div>
                     )}
 

@@ -23,6 +23,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import Chat from "./pages/Chat";
 import SocketProvider from "./components/SocketProvider";
+import Wallet from "./pages/Wallet";
 
 function App() {
   return (
@@ -48,6 +49,7 @@ function App() {
             <Route path="/notifications" element={<Notifications />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/wallet" element={<Wallet />} />
             <Route path="/chat" element={<Chat />} />
           </Route>
 

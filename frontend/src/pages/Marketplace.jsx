@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import "leaflet/dist/leaflet.css";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Search,
@@ -21,6 +22,8 @@ import API from "../services/api";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import Loader from "../components/Loader";
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
+import L from "leaflet";
 
 const parseSmartSearch = (query) => {
   let text = query.trim().toLowerCase();
@@ -137,6 +140,59 @@ const SERVER_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000/api"
 ).replace(/\/api\/?$/, "");
 
+const defaultIcon = new L.Icon({
+  iconUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
+  iconRetinaUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
+  shadowUrl:
+    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+});
+
+const userLocationIcon = L.divIcon({
+  className: "user-location-div-icon",
+  html: '<div class="user-location-dot"></div>',
+  iconSize: [24, 24],
+  iconAnchor: [12, 12],
+});
+
+function FitMapToMarkers({ items, userLocation }) {
+  const map = useMap();
+
+  useEffect(() => {
+    const positions = [];
+
+    // Add borrower's current location
+    if (userLocation) {
+      positions.push([userLocation.latitude, userLocation.longitude]);
+    }
+
+    // Add nearby item locations
+    items.forEach((item) => {
+      const coordinates = item.location?.coordinates;
+
+      if (coordinates?.length === 2) {
+        const [longitude, latitude] = coordinates;
+
+        positions.push([latitude, longitude]);
+      }
+    });
+
+    if (positions.length > 0) {
+      map.fitBounds(positions, {
+        padding: [50, 50],
+        maxZoom: 17,
+      });
+    }
+  }, [items, userLocation, map]);
+
+  return null;
+}
+
 function Marketplace() {
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -170,6 +226,49 @@ function Marketplace() {
   const [showFilters, setShowFilters] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [userLocation, setUserLocation] = useState(null);
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [nearbyRadius, setNearbyRadius] = useState(10);
+  const [nearbyMode, setNearbyMode] = useState(false);
+  const [viewMode, setViewMode] = useState("list");
+
+  const handleUseCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      setError("Geolocation is not supported by your browser.");
+      return;
+    }
+
+    setLocationLoading(true);
+    setError("");
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setUserLocation({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        });
+
+        setNearbyMode(true);
+        setLocationLoading(false);
+      },
+      (err) => {
+        setLocationLoading(false);
+
+        if (err.code === 1) {
+          setError("Location permission denied. Please allow location access.");
+        } else if (err.code === 2) {
+          setError("Your current location is unavailable.");
+        } else {
+          setError("Location request timed out. Please try again.");
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 60000,
+      },
+    );
+  };
 
   useEffect(() => {
     let ignore = false;
@@ -179,6 +278,21 @@ function Marketplace() {
       setError("");
 
       try {
+        if (nearbyMode && userLocation) {
+          const res = await API.get("/items/nearby", {
+            params: {
+              latitude: userLocation.latitude,
+              longitude: userLocation.longitude,
+              radius: nearbyRadius,
+            },
+          });
+
+          if (!ignore) {
+            setItems(res.data.items || []);
+          }
+
+          return;
+        }
         const smartQuery = parseSmartSearch(search);
 
         const params = {
@@ -227,6 +341,9 @@ function Marketplace() {
     sort,
     condition,
     availableOnly,
+    nearbyMode,
+    userLocation,
+    nearbyRadius,
   ]);
 
   const clearFilters = () => {
@@ -309,6 +426,71 @@ function Marketplace() {
               </div>
             </div>
           </div>
+        </section>
+
+        {/* GPS Nearby Discovery */}
+        <section className="mb-5 rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-violet-50 p-3 text-violet-700">
+                <MapPin size={22} />
+              </div>
+
+              <div>
+                <h2 className="font-bold text-[#17153B]">
+                  Discover items near you
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Find available items using your current location.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <select
+                value={nearbyRadius}
+                onChange={(e) => setNearbyRadius(Number(e.target.value))}
+                className="rounded-xl border border-indigo-100 bg-white px-3 py-3 text-sm font-medium outline-none focus:border-violet-500"
+              >
+                <option value={1}>Within 1 km</option>
+                <option value={5}>Within 5 km</option>
+                <option value={10}>Within 10 km</option>
+                <option value={20}>Within 20 km</option>
+                <option value={50}>Within 50 km</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={handleUseCurrentLocation}
+                disabled={locationLoading}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#312E81] px-5 py-3 text-sm font-bold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <MapPin size={17} />
+                {locationLoading ? "Detecting..." : "Use My Location"}
+              </button>
+
+              {nearbyMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNearbyMode(false);
+                    setUserLocation(null);
+                    setError("");
+                  }}
+                  className="rounded-xl bg-slate-100 px-4 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-200"
+                >
+                  Clear GPS
+                </button>
+              )}
+            </div>
+          </div>
+
+          {nearbyMode && (
+            <p className="mt-3 text-sm font-medium text-emerald-700">
+              <CheckCircle2 size={15} className="mr-1 inline" />
+              Showing items within {nearbyRadius} km of your location.
+            </p>
+          )}
         </section>
 
         {/* Search and filter bar */}
@@ -533,9 +715,41 @@ function Marketplace() {
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-2 rounded-xl border border-indigo-100 bg-white px-4 py-3 text-sm font-semibold text-slate-600 shadow-sm">
-              <ArrowUpDown size={17} className="text-violet-600" />
-              {loading ? "Searching..." : `${items.length} items found`}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex items-center gap-2 rounded-xl border border-indigo-100 bg-white px-4 py-3 text-sm font-semibold text-slate-600 shadow-sm">
+                <ArrowUpDown size={17} className="text-violet-600" />
+                {loading ? "Searching..." : `${items.length} items found`}
+              </div>
+
+              <div className="flex rounded-xl border border-indigo-100 bg-white p-1 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("list")}
+                  className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                    viewMode === "list"
+                      ? "bg-[#312E81] text-white"
+                      : "text-slate-600 hover:bg-violet-50"
+                  }`}
+                >
+                  <Package size={15} className="mr-1 inline" />
+                  List
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setViewMode("map")}
+                  disabled={!nearbyMode}
+                  title={!nearbyMode ? "Use My Location first" : "Show map"}
+                  className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+                    viewMode === "map"
+                      ? "bg-[#312E81] text-white"
+                      : "text-slate-600 hover:bg-violet-50"
+                  } disabled:cursor-not-allowed disabled:opacity-40`}
+                >
+                  <MapPin size={15} className="mr-1 inline" />
+                  Map
+                </button>
+              </div>
             </div>
           </div>
 
@@ -586,6 +800,105 @@ function Marketplace() {
                 <RotateCcw size={16} />
                 Clear Filters
               </button>
+            </div>
+          ) : viewMode === "map" && nearbyMode && userLocation ? (
+            <div className="relative h-[550px] overflow-hidden rounded-2xl border border-indigo-100 shadow-sm">
+              <MapContainer
+                center={[userLocation.latitude, userLocation.longitude]}
+                zoom={13}
+                scrollWheelZoom={true}
+                className="h-full w-full"
+              >
+                <TileLayer
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                />
+
+                <FitMapToMarkers items={items} userLocation={userLocation} />
+
+                <Marker
+                  position={[userLocation.latitude, userLocation.longitude]}
+                  icon={userLocationIcon}
+                >
+                  <Popup>
+                    <div className="font-semibold text-indigo-700">
+                      Your Current Location
+                    </div>
+                  </Popup>
+                </Marker>
+
+                {items.map((item) => {
+                  const coordinates = item.location?.coordinates;
+
+                  if (!coordinates || coordinates.length !== 2) {
+                    return null;
+                  }
+
+                  const [longitude, latitude] = coordinates;
+
+                  return (
+                    <Marker
+                      key={item._id}
+                      position={[latitude, longitude]}
+                      icon={defaultIcon}
+                    >
+                      <Popup>
+                        <div className="w-52">
+                          {item.images?.[0] && (
+                            <img
+                              src={
+                                item.images[0].startsWith("http")
+                                  ? item.images[0]
+                                  : `${SERVER_URL}${item.images[0]}`
+                              }
+                              alt={item.title}
+                              className="mb-2 h-24 w-full rounded-lg object-cover"
+                            />
+                          )}
+
+                          <h3 className="font-bold text-slate-900">
+                            {item.title}
+                          </h3>
+
+                          <p className="mt-1 text-xs text-slate-500">
+                            {item.locality}, {item.city}
+                          </p>
+
+                          <p className="mt-2 font-bold text-indigo-800">
+                            ₹{item.dailyPrice}/day
+                          </p>
+
+                          <p className="text-xs text-emerald-700">
+                            {item.distanceKm} km away
+                          </p>
+
+                          <a
+                            href={`/items/${item._id}`}
+                            className="mt-3 inline-block font-semibold text-violet-700"
+                          >
+                            View Details →
+                          </a>
+                        </div>
+                      </Popup>
+                    </Marker>
+                  );
+                })}
+              </MapContainer>
+              <div className="absolute bottom-5 right-5 z-[1000] rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+                <p className="mb-2 text-xs font-bold text-slate-700">
+                  MAP LEGEND
+                </p>
+
+                <div className="flex items-center gap-2 text-xs text-slate-600">
+                  <span className="h-3 w-3 rounded-full border-2 border-white bg-green-600 shadow" />
+                  Your Location
+                </div>
+
+                <div className="mt-2 flex items-center gap-2 text-xs text-slate-600">
+                  <span className="h-3 w-3 rounded-full bg-blue-600" />
+                  Available Items
+                </div>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -681,6 +994,13 @@ function Marketplace() {
                             .join(", ") || "Location not specified"}
                         </span>
                       </div>
+
+                      {nearbyMode && item.distanceKm !== undefined && (
+                        <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                          <Compass size={14} />
+                          {item.distanceKm} km away
+                        </div>
+                      )}
 
                       <div className="mt-5 flex items-end justify-between gap-2">
                         <div>

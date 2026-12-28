@@ -17,12 +17,15 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      maxlength: 254,
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Please enter a valid email"],
     },
 
     password: {
       type: String,
       required: [true, "Password is required"],
       minlength: 8,
+      maxlength: 72,
       select: false,
     },
 
@@ -58,11 +61,15 @@ const userSchema = new mongoose.Schema(
     latitude: {
       type: Number,
       default: null,
+      min: -90,
+      max: 90,
     },
 
     longitude: {
       type: Number,
       default: null,
+      min: -180,
+      max: 180,
     },
 
     role: {
@@ -79,11 +86,18 @@ const userSchema = new mongoose.Schema(
     averageRating: {
       type: Number,
       default: 0,
+      min: 0,
+      max: 5,
     },
 
     totalReviews: {
       type: Number,
       default: 0,
+      min: 0,
+      validate: {
+        validator: Number.isSafeInteger,
+        message: "Total reviews must be a whole number",
+      },
     },
 
     lastSeen: {
@@ -97,6 +111,26 @@ const userSchema = new mongoose.Schema(
 );
 
 // Hash password before saving
+
+// Ensure latitude and longitude are provided together
+userSchema.pre("validate", function (next) {
+  const hasLatitude = this.latitude !== null;
+  const hasLongitude = this.longitude !== null;
+
+  if (hasLatitude !== hasLongitude) {
+    this.invalidate(
+      "latitude",
+      "Both latitude and longitude must be provided together",
+    );
+    this.invalidate(
+      "longitude",
+      "Both latitude and longitude must be provided together",
+    );
+  }
+
+  next();
+});
+
 userSchema.pre("save", async function () {
   if (!this.isModified("password")) return;
 

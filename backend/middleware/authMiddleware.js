@@ -1,4 +1,3 @@
-
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
@@ -16,15 +15,23 @@ const protect = async (req, res, next) => {
     if (!token) {
       return res.status(401).json({
         success: false,
-        message: "Not authorized. Token missing."
+        message: "Not authorized. Token missing.",
       });
     }
 
     // Verify JWT
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET
-    );
+    if (!process.env.JWT_SECRET) {
+      console.error("JWT_SECRET is missing from environment variables");
+
+      return res.status(500).json({
+        success: false,
+        message: "Authentication service is not configured",
+      });
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+    });
 
     // Find authenticated user
     const user = await User.findById(decoded.id);
@@ -32,7 +39,7 @@ const protect = async (req, res, next) => {
     if (!user || !user.isActive) {
       return res.status(401).json({
         success: false,
-        message: "User not found or account inactive"
+        message: "User not found or account inactive",
       });
     }
 
@@ -40,7 +47,6 @@ const protect = async (req, res, next) => {
     req.user = user;
 
     next();
-
   } catch (error) {
     if (
       error.name === "JsonWebTokenError" ||
@@ -48,7 +54,7 @@ const protect = async (req, res, next) => {
     ) {
       return res.status(401).json({
         success: false,
-        message: "Invalid or expired token"
+        message: "Invalid or expired token",
       });
     }
 

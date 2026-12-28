@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -10,7 +9,7 @@ import {
   IndianRupee,
   ImagePlus,
   Sparkles,
-  CheckCircle2
+  CheckCircle2,
 } from "lucide-react";
 import API from "../services/api";
 import Navbar from "../components/Navbar";
@@ -29,13 +28,16 @@ function AddItem() {
     locality: "",
     pinCode: "",
     dailyPrice: 0,
-    refundableDeposit: 0
+    refundableDeposit: 0,
   });
 
   const [images, setImages] = useState([]);
   const [previews, setPreviews] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [gpsLocation, setGpsLocation] = useState(null);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState("");
 
   useEffect(() => {
     return () => {
@@ -45,12 +47,70 @@ function AddItem() {
     };
   }, []);
 
+  const handleDetectLocation = () => {
+    if (!navigator.geolocation) {
+      setGpsError("Geolocation is not supported by your browser.");
+      return;
+    }
+
+    setGpsLoading(true);
+    setGpsError("");
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const latitude = position.coords.latitude;
+        const longitude = position.coords.longitude;
+
+        setGpsLocation({ latitude, longitude });
+
+        try {
+          const response = await API.get("/items/reverse-geocode", {
+            params: { latitude, longitude },
+          });
+
+          const address = response.data.address;
+
+          setForm((prev) => ({
+            ...prev,
+            city: address.city || prev.city,
+            locality: address.locality || prev.locality,
+            pinCode: address.pinCode || prev.pinCode,
+          }));
+
+          setGpsError("");
+        } catch {
+          setGpsError(
+            "GPS detected, but address lookup failed. Please enter your address manually.",
+          );
+        } finally {
+          setGpsLoading(false);
+        }
+      },
+      (error) => {
+        setGpsLoading(false);
+
+        if (error.code === 1) {
+          setGpsError("Location permission denied.");
+        } else if (error.code === 2) {
+          setGpsError("Unable to determine your location.");
+        } else {
+          setGpsError("Location request timed out. Try again.");
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 60000,
+      },
+    );
+  };
+
   const handleChange = (e) => {
     const { name, value } = e.target;
 
     setForm((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
     setError("");
   };
@@ -78,9 +138,7 @@ function AddItem() {
       }
     }
 
-    const newPreviews = selectedFiles.map((file) =>
-      URL.createObjectURL(file)
-    );
+    const newPreviews = selectedFiles.map((file) => URL.createObjectURL(file));
 
     previewsRef.current = [...previewsRef.current, ...newPreviews];
 
@@ -95,7 +153,7 @@ function AddItem() {
     URL.revokeObjectURL(previewToRemove);
 
     previewsRef.current = previewsRef.current.filter(
-      (url) => url !== previewToRemove
+      (url) => url !== previewToRemove,
     );
 
     setImages((prev) => prev.filter((_, i) => i !== index));
@@ -121,10 +179,7 @@ function AddItem() {
       return;
     }
 
-    if (
-      Number(form.dailyPrice) < 0 ||
-      Number(form.refundableDeposit) < 0
-    ) {
+    if (Number(form.dailyPrice) < 0 || Number(form.refundableDeposit) < 0) {
       setError("Price and deposit cannot be negative.");
       return;
     }
@@ -132,11 +187,13 @@ function AddItem() {
     const data = new FormData();
 
     Object.entries(form).forEach(([key, value]) => {
-      data.append(
-        key,
-        typeof value === "string" ? value.trim() : value
-      );
+      data.append(key, typeof value === "string" ? value.trim() : value);
     });
+
+    if (gpsLocation) {
+      data.append("latitude", gpsLocation.latitude);
+      data.append("longitude", gpsLocation.longitude);
+    }
 
     images.forEach((image) => {
       data.append("images", image);
@@ -150,9 +207,7 @@ function AddItem() {
       alert("Your item has been listed successfully!");
       navigate("/my-listings");
     } catch (err) {
-      setError(
-        err.response?.data?.message || "Unable to create listing."
-      );
+      setError(err.response?.data?.message || "Unable to create listing.");
     } finally {
       setLoading(false);
     }
@@ -161,15 +216,13 @@ function AddItem() {
   const inputClass =
     "w-full border border-slate-200 bg-white rounded-xl px-4 py-3.5 outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100 transition text-slate-800 placeholder:text-slate-400";
 
-  const labelClass =
-    "block text-sm font-semibold text-indigo-950 mb-2";
+  const labelClass = "block text-sm font-semibold text-indigo-950 mb-2";
 
   return (
     <div className="min-h-screen bg-[#F8F7FF]">
       <Navbar />
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
-
         <button
           type="button"
           onClick={() => navigate(-1)}
@@ -180,10 +233,8 @@ function AddItem() {
         </button>
 
         <div className="bg-white border border-indigo-100 rounded-3xl shadow-lg shadow-indigo-100/40 overflow-hidden">
-
           {/* Premium header */}
           <div className="relative overflow-hidden bg-linear-to-br from-indigo-950 via-indigo-900 to-violet-800 px-6 py-8 md:px-9 md:py-10 text-white">
-
             <div className="absolute -right-16 -top-20 w-64 h-64 rounded-full bg-violet-400/20 blur-3xl" />
 
             <div className="relative flex items-center gap-4">
@@ -221,7 +272,6 @@ function AddItem() {
           </div>
 
           <form onSubmit={handleSubmit} className="p-5 sm:p-7 md:p-9 space-y-9">
-
             {error && (
               <div
                 role="alert"
@@ -299,7 +349,7 @@ function AddItem() {
                         "Books",
                         "Sports",
                         "Furniture",
-                        "Others"
+                        "Others",
                       ].map((category) => (
                         <option key={category} value={category}>
                           {category}
@@ -317,13 +367,11 @@ function AddItem() {
                       onChange={handleChange}
                       className={inputClass}
                     >
-                      {["New", "Like New", "Good", "Fair"].map(
-                        (condition) => (
-                          <option key={condition} value={condition}>
-                            {condition}
-                          </option>
-                        )
-                      )}
+                      {["New", "Like New", "Good", "Fair"].map((condition) => (
+                        <option key={condition} value={condition}>
+                          {condition}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -347,6 +395,39 @@ function AddItem() {
                 <p className="text-sm text-slate-500 mt-1">
                   Help borrowers find your item nearby.
                 </p>
+
+                <div className="mt-5 rounded-xl border border-violet-100 bg-violet-50/60 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="font-bold text-indigo-950">GPS Location</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Detect your location to make this item discoverable
+                        nearby.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleDetectLocation}
+                      disabled={gpsLoading}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#312E81] px-4 py-3 text-sm font-bold text-white hover:bg-violet-700 disabled:opacity-60"
+                    >
+                      <MapPin size={16} />
+                      {gpsLoading ? "Detecting..." : "Detect My Location"}
+                    </button>
+                  </div>
+
+                  {gpsLocation && (
+                    <p className="mt-3 text-sm font-medium text-emerald-700">
+                      <CheckCircle2 size={15} className="mr-1 inline" />
+                      GPS location captured successfully.
+                    </p>
+                  )}
+
+                  {gpsError && (
+                    <p className="mt-3 text-sm text-red-600">{gpsError}</p>
+                  )}
+                </div>
               </div>
 
               <div className="grid md:grid-cols-3 gap-5">
@@ -414,9 +495,7 @@ function AddItem() {
 
               <div className="grid md:grid-cols-2 gap-5">
                 <div>
-                  <label className={labelClass}>
-                    Daily Rental Price (₹) *
-                  </label>
+                  <label className={labelClass}>Daily Rental Price (₹) *</label>
 
                   <input
                     type="number"
@@ -459,7 +538,8 @@ function AddItem() {
               <div className="mt-5 rounded-xl bg-violet-50 border border-violet-100 p-4 text-sm text-indigo-900">
                 <p className="font-semibold">A sharing-friendly tip</p>
                 <p className="text-slate-600 mt-1">
-                  You can list an item for free. A refundable deposit is optional too.
+                  You can list an item for free. A refundable deposit is
+                  optional too.
                 </p>
               </div>
             </section>
@@ -478,7 +558,8 @@ function AddItem() {
                 </h2>
 
                 <p className="text-sm text-slate-500 mt-1">
-                  Add up to 5 clear photos to help borrowers understand your item.
+                  Add up to 5 clear photos to help borrowers understand your
+                  item.
                 </p>
               </div>
 
@@ -516,10 +597,7 @@ function AddItem() {
               {previews.length > 0 && (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mt-5">
                   {previews.map((preview, index) => (
-                    <div
-                      key={preview}
-                      className="relative group"
-                    >
+                    <div key={preview} className="relative group">
                       <img
                         src={preview}
                         alt={`Item preview ${index + 1}`}
@@ -565,7 +643,6 @@ function AddItem() {
                 By publishing, you confirm that the item details are accurate.
               </p>
             </div>
-
           </form>
         </div>
       </main>

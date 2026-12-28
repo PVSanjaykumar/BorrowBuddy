@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 
 const mongoose = require("mongoose");
@@ -18,14 +17,19 @@ const resetAdminPassword = async () => {
       return;
     }
 
-    admin.password = "NewAdmin@2026";
+    const newPassword = process.env.ADMIN_PASSWORD;
+
+    if (!newPassword || newPassword.length < 8) {
+      throw new Error("Set a valid ADMIN_PASSWORD in your environment");
+    }
+
+    admin.password = newPassword;
     admin.role = "admin";
     admin.isActive = true;
 
     await admin.save();
 
     console.log("Admin password updated successfully.");
-
   } catch (error) {
     console.error(error.message);
   } finally {

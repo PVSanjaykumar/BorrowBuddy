@@ -19,6 +19,7 @@ import {
   ClipboardList,
   HandCoins,
   Package,
+  Wallet,
   User,
   LayoutDashboard,
   ShieldCheck,
@@ -241,6 +242,16 @@ function Navbar() {
               </Link>
 
               <Link
+                to="/wallet"
+                className={navLinkClass("/wallet")}
+                title="My Wallet"
+                aria-label="My Wallet"
+              >
+                <Wallet size={19} />
+                <span className="hidden xl:inline">Wallet</span>
+              </Link>
+
+              <Link
                 to="/chat"
                 className={navLinkClass("/chat")}
                 title="Messages"
@@ -430,6 +441,18 @@ function Navbar() {
                   <span className="flex items-center gap-3">
                     <HandCoins size={19} />
                     My Lending
+                  </span>
+                  <ChevronRight size={17} />
+                </Link>
+
+                <Link
+                  to="/wallet"
+                  onClick={closeMenu}
+                  className={mobileLinkClass("/wallet")}
+                >
+                  <span className="flex items-center gap-3">
+                    <Wallet size={19} />
+                    My Wallet
                   </span>
                   <ChevronRight size={17} />
                 </Link>

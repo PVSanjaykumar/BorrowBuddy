@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -11,7 +10,7 @@ import {
   ShieldCheck,
   CheckCircle2,
   AlertCircle,
-  X
+  X,
 } from "lucide-react";
 
 import API from "../services/api";
@@ -28,7 +27,7 @@ const initialForm = {
   locality: "",
   pinCode: "",
   dailyPrice: 0,
-  refundableDeposit: 0
+  refundableDeposit: 0,
 };
 
 function EditItem() {
@@ -39,6 +38,10 @@ function EditItem() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const [gpsLocation, setGpsLocation] = useState(null);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState("");
 
   useEffect(() => {
     let ignore = false;
@@ -59,14 +62,12 @@ function EditItem() {
             locality: item.locality || "",
             pinCode: item.pinCode || "",
             dailyPrice: item.dailyPrice ?? 0,
-            refundableDeposit: item.refundableDeposit ?? 0
+            refundableDeposit: item.refundableDeposit ?? 0,
           });
         }
       } catch (err) {
         if (!ignore) {
-          setError(
-            err.response?.data?.message || "Unable to load listing."
-          );
+          setError(err.response?.data?.message || "Unable to load listing.");
         }
       } finally {
         if (!ignore) setLoading(false);
@@ -80,12 +81,68 @@ function EditItem() {
     };
   }, [id]);
 
+  const handleDetectLocation = () => {
+    if (!navigator.geolocation) {
+      setGpsError("Geolocation is not supported by your browser.");
+      return;
+    }
+
+    setGpsLoading(true);
+    setGpsError("");
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const latitude = position.coords.latitude;
+        const longitude = position.coords.longitude;
+
+        setGpsLocation({ latitude, longitude });
+
+        try {
+          const response = await API.get("/items/reverse-geocode", {
+            params: { latitude, longitude },
+          });
+
+          const address = response.data.address;
+
+          setForm((prev) => ({
+            ...prev,
+            city: address.city || prev.city,
+            locality: address.locality || prev.locality,
+            pinCode: address.pinCode || prev.pinCode,
+          }));
+        } catch {
+          setGpsError(
+            "GPS detected, but address lookup failed. Please enter your address manually.",
+          );
+        } finally {
+          setGpsLoading(false);
+        }
+      },
+      (error) => {
+        setGpsLoading(false);
+
+        if (error.code === 1) {
+          setGpsError("Location permission denied.");
+        } else if (error.code === 2) {
+          setGpsError("Unable to determine your location.");
+        } else {
+          setGpsError("Location request timed out. Try again.");
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 60000,
+      },
+    );
+  };
+
   const handleChange = (e) => {
     const { name, value } = e.target;
 
     setForm((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
   };
 
@@ -137,15 +194,17 @@ function EditItem() {
         locality: form.locality.trim(),
         pinCode: String(form.pinCode).trim(),
         dailyPrice,
-        refundableDeposit
+        refundableDeposit,
+        ...(gpsLocation && {
+          latitude: gpsLocation.latitude,
+          longitude: gpsLocation.longitude,
+        }),
       });
 
       alert("Listing updated successfully!");
       navigate("/my-listings");
     } catch (err) {
-      setError(
-        err.response?.data?.message || "Unable to update listing."
-      );
+      setError(err.response?.data?.message || "Unable to update listing.");
     } finally {
       setSaving(false);
     }
@@ -154,8 +213,7 @@ function EditItem() {
   const inputClass =
     "w-full rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-sm text-[#17153B] outline-none transition duration-200 placeholder:text-slate-400 hover:border-indigo-200 focus:border-violet-500 focus:ring-4 focus:ring-violet-100";
 
-  const labelClass =
-    "mb-2 block text-sm font-semibold text-slate-700";
+  const labelClass = "mb-2 block text-sm font-semibold text-slate-700";
 
   if (loading) {
     return (
@@ -201,7 +259,6 @@ function EditItem() {
       <Navbar />
 
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:py-12">
-
         {/* Back navigation */}
         <button
           type="button"
@@ -248,7 +305,6 @@ function EditItem() {
           className="overflow-hidden rounded-3xl border border-indigo-100 bg-white shadow-sm"
         >
           <div className="space-y-9 p-5 sm:p-9">
-
             {error && (
               <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
                 <AlertCircle size={19} className="mt-0.5 shrink-0" />
@@ -272,9 +328,7 @@ function EditItem() {
                 </div>
 
                 <div>
-                  <h2 className="text-lg font-bold">
-                    Item Information
-                  </h2>
+                  <h2 className="text-lg font-bold">Item Information</h2>
                   <p className="mt-1 text-xs text-slate-500">
                     Describe the item you are sharing.
                   </p>
@@ -330,7 +384,7 @@ function EditItem() {
                         "Books",
                         "Sports",
                         "Furniture",
-                        "Others"
+                        "Others",
                       ].map((value) => (
                         <option key={value} value={value}>
                           {value}
@@ -347,13 +401,11 @@ function EditItem() {
                       onChange={handleChange}
                       className={inputClass}
                     >
-                      {["New", "Like New", "Good", "Fair"].map(
-                        (value) => (
-                          <option key={value} value={value}>
-                            {value}
-                          </option>
-                        )
-                      )}
+                      {["New", "Like New", "Good", "Fair"].map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -377,11 +429,45 @@ function EditItem() {
                 </div>
               </div>
 
+              <div className="mb-5 rounded-xl border border-violet-100 bg-violet-50/60 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-bold text-indigo-950">GPS Location</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Detect your current location to update this listing's GPS
+                      coordinates.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleDetectLocation}
+                    disabled={gpsLoading}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#312E81] px-4 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:opacity-60"
+                  >
+                    <MapPin size={16} />
+                    {gpsLoading ? "Detecting..." : "Detect My Location"}
+                  </button>
+                </div>
+
+                {gpsLocation && (
+                  <p className="mt-3 text-xs font-medium text-green-700">
+                    GPS coordinates captured successfully.
+                  </p>
+                )}
+
+                {gpsError && (
+                  <p className="mt-3 text-xs font-medium text-red-600">
+                    {gpsError}
+                  </p>
+                )}
+              </div>
+
               <div className="grid gap-5 sm:grid-cols-3">
                 {[
                   ["city", "City", "Hyderabad"],
                   ["locality", "Locality", "Madhapur"],
-                  ["pinCode", "PIN Code", "500081"]
+                  ["pinCode", "PIN Code", "500081"],
                 ].map(([name, label, placeholder]) => (
                   <div key={name}>
                     <label className={labelClass}>{label} *</label>
@@ -438,9 +524,7 @@ function EditItem() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Refundable Deposit (₹)
-                  </label>
+                  <label className={labelClass}>Refundable Deposit (₹)</label>
                   <input
                     type="number"
                     name="refundableDeposit"
@@ -472,8 +556,8 @@ function EditItem() {
 
                     <p className="mt-1 text-xs leading-6 text-slate-600">
                       BorrowBuddy does not automatically collect or refund
-                      deposits. Borrowers and lenders should agree on
-                      payment and return arrangements themselves.
+                      deposits. Borrowers and lenders should agree on payment
+                      and return arrangements themselves.
                     </p>
                   </div>
                 </div>
@@ -484,8 +568,8 @@ function EditItem() {
             <div className="flex items-center gap-3 rounded-xl bg-[#F8F7FF] p-4">
               <CheckCircle2 size={19} className="shrink-0 text-violet-700" />
               <p className="text-xs leading-5 text-slate-600">
-                Review your details before saving so borrowers can find
-                accurate information about your item.
+                Review your details before saving so borrowers can find accurate
+                information about your item.
               </p>
             </div>
           </div>
