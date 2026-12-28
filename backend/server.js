@@ -101,6 +101,11 @@ io.on("connection", (socket) => {
   broadcastOnlineUsers();
   socket.emit("onlineUsers", getOnlineUserIds());
 
+  // Allow clients to request the latest online-user list
+  socket.on("getOnlineUsers", () => {
+    socket.emit("onlineUsers", getOnlineUserIds());
+  });
+
   // Join an authorized chat room
   socket.on("joinChat", async (chatId, callback) => {
     try {

@@ -136,6 +136,11 @@ function Chat() {
     socket.on("disconnect", handleDisconnect);
     socket.on("onlineUsers", handleOnlineUsers);
 
+    // Request the latest online-user list after registering the listener
+    if (socket.connected) {
+      socket.emit("getOnlineUsers");
+    }
+
     return () => {
       socket.off("connect", handleConnect);
       socket.off("disconnect", handleDisconnect);
