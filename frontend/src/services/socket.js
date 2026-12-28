@@ -8,7 +8,7 @@ const SOCKET_URL =
 let socket = null;
 
 export const connectSocket = () => {
-  const token = localStorage.getItem("token");
+  const token = sessionStorage.getItem("token");
 
   if (!token) {
     throw new Error("Please log in to connect to chat.");

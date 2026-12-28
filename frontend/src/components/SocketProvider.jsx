@@ -7,7 +7,7 @@ function SocketProvider({ children }) {
   const { user } = useAuth();
 
   useEffect(() => {
-    if (!user || !localStorage.getItem("token")) {
+    if (!user || !sessionStorage.getItem("token")) {
       disconnectSocket();
       return;
     }

@@ -76,7 +76,7 @@ function Navbar() {
     let active = true;
 
     const fetchCounts = async () => {
-      if (!localStorage.getItem("token")) return;
+      if (!sessionStorage.getItem("token")) return;
 
       try {
         const res = await API.get("/notifications/counts");

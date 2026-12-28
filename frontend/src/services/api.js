@@ -8,7 +8,7 @@ const API = axios.create({
 // Attach authentication token to requests
 API.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem("token");
+    const token = sessionStorage.getItem("token");
 
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -34,7 +34,7 @@ API.interceptors.response.use(
       error.response?.status === 401 &&
       error.config?.url?.includes("/auth/me")
     ) {
-      localStorage.removeItem("token");
+      sessionStorage.removeItem("token");
     }
 
     return Promise.reject(error);

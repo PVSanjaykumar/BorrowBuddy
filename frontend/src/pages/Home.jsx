@@ -90,7 +90,7 @@ function Home() {
     let ignore = false;
 
     const fetchRecommendations = async () => {
-      if (!localStorage.getItem("token")) {
+      if (!sessionStorage.getItem("token")) {
         return;
       }
 

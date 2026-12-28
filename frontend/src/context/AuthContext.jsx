@@ -6,12 +6,12 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
 
   const [loading, setLoading] = useState(() =>
-    Boolean(localStorage.getItem("token")),
+    Boolean(sessionStorage.getItem("token")),
   );
 
   // Restore existing session
   useEffect(() => {
-    const token = localStorage.getItem("token");
+    const token = sessionStorage.getItem("token");
 
     if (!token) {
       return;
@@ -28,7 +28,7 @@ export const AuthProvider = ({ children }) => {
         }
       } catch  {
         if (!ignore) {
-          localStorage.removeItem("token");
+          sessionStorage.removeItem("token");
           setUser(null);
         }
       } finally {
@@ -52,7 +52,7 @@ export const AuthProvider = ({ children }) => {
       password,
     });
 
-    localStorage.setItem("token", res.data.token);
+    sessionStorage.setItem("token", res.data.token);
     setUser(res.data.user);
 
     return res.data;
@@ -77,7 +77,7 @@ export const AuthProvider = ({ children }) => {
 
   // Logout
   const logout = () => {
-    localStorage.removeItem("token");
+    sessionStorage.removeItem("token");
     setUser(null);
   };
 
