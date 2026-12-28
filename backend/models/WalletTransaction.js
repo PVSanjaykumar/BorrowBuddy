@@ -72,7 +72,7 @@ const walletTransactionSchema = new mongoose.Schema(
   },
 );
 
-walletTransactionSchema.pre("validate", function (next) {
+walletTransactionSchema.pre("validate", function () {
   const expectedTypes = {
     demo_funding: "credit",
     rental_payment: "debit",
@@ -90,7 +90,7 @@ walletTransactionSchema.pre("validate", function (next) {
     this.invalidate("type", "Transaction type does not match its category");
   }
 
-  next();
+  
 });
 
 const WalletTransaction = mongoose.model(

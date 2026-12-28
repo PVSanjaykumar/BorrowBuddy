@@ -75,7 +75,7 @@ const paymentSchema = new mongoose.Schema(
   },
 );
 
-paymentSchema.pre("validate", function (next) {
+paymentSchema.pre("validate", function () {
   if (
     this.borrower &&
     this.owner &&
@@ -96,7 +96,7 @@ paymentSchema.pre("validate", function (next) {
     );
   }
 
-  next();
+  
 });
 
 const Payment = mongoose.model("Payment", paymentSchema);
